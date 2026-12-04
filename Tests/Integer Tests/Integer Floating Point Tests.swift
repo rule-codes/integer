@@ -27,7 +27,7 @@ extension `Integer Floating Point Tests` {
 
         @Test func `Huge integers retain a finite scaled representation`() {
             let huge = powerOfTwo(4096)
-            let scaled = huge.scaledApproximation(as: Float16.self)
+            let scaled = huge.approximation(scaled: Float16.self)
             #expect(scaled.significand == 1 && scaled.exponent == 4096)
             #expect(huge.approximation(as: Float16.self) == .infinity)
             #expect((-huge).approximation(as: Double.self) == -.infinity)

@@ -67,7 +67,7 @@ extension Integer {
 extension Integer {
 
     public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
-        let value = scaledApproximation(as: type)
+        let value = approximation(scaled: type)
         return Scalar(
             sign: isNegative ? .minus : .plus,
             exponent: Scalar.Exponent(clamping: value.exponent),
@@ -75,10 +75,22 @@ extension Integer {
         )
     }
 
-    // swift-linter:disable:next compound identifier
-    // REASON: shape (a): no member of `Integer` shares the leading word `scaled`, so there is nothing to group; `rational` declares the same name.
+    @available(*, deprecated, renamed: "approximation(scaled:)")
     public func scaledApproximation<Scalar: BinaryFloatingPoint>(
         as type: Scalar.Type
+    ) -> (significand: Scalar, exponent: Int) {
+        approximation(scaled: type)
+    }
+
+    @available(*, deprecated, message: "rewrite: approximation(scaled: Double.self)")
+    public var scaledApproximation: (significand: Double, exponent: Int) {
+        approximation(scaled: Double.self)
+    }
+
+    /// The value as a significand and a power of two: `significand * 2^exponent`. The significand
+    /// stays in range also when the value itself is too large or too small for `Scalar`.
+    public func approximation<Scalar: BinaryFloatingPoint>(
+        scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
         guard let top = storage.words.last else { return (0, 0) }
         let width = storage.words.count * 32 - top.leadingZeroBitCount
@@ -161,12 +173,6 @@ extension Integer: Swift::CustomStringConvertible {
 
 extension Integer {
     public var approximation: Double { approximation(as: Double.self) }
-
-    // swift-linter:disable:next compound identifier
-    // REASON: shape (a): no member of `Integer` shares the leading word `scaled`, so there is nothing to group; `rational` declares the same name.
-    public var scaledApproximation: (significand: Double, exponent: Int) {
-        scaledApproximation(as: Double.self)
-    }
 }
 
 extension Integer: Swift::ExpressibleByIntegerLiteral {
