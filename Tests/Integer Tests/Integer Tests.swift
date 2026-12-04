@@ -50,6 +50,11 @@ extension `Integer Tests` {
             #expect(Integer(17).root(2) == nil)
             #expect(Integer(0).root(0) == nil)
             #expect(Integer.gcd(-84, 30) == 6)
+            #expect(Integer(-27).root(UInt8(3)) == -3)
+            #expect(Integer(-1).root(UInt64.max) == -1)
+            #expect(Integer(-1).root(UInt64.max - 1) == nil)
+            #expect(Integer(2).root(UInt64.max) == nil)
+            #expect(Integer(1).root(Int8(-1)) == nil)
             #expect(Integer.gcd(0, 0) == 0)
             #expect(throws: Integer.Error.zeroDivisor) { try Integer.one.quotientAndRemainder(dividingBy: .zero) }
         }

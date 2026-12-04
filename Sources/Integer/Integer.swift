@@ -14,6 +14,8 @@ extension Integer {
     public var isZero: Bool { storage.isZero }
     public var absolute: Self { Self(storage: storage, negative: false) }
     public var isOdd: Bool { (storage.words.first ?? 0) & 1 != 0 }
+    // swift-linter:disable:next compound identifier
+    // REASON: mirrors `Swift.BinaryInteger.bitWidth` and `Swift.StaticBigInt.bitWidth`, which `init(integerLiteral:)` reads.
     public var bitWidth: Int { storage.bitWidth }
 }
 
@@ -51,9 +53,12 @@ extension Integer {
         Self(storage: Natural.gcd(lhs.storage, rhs.storage), negative: false)
     }
 
-    public func root(_ degree: Int) -> Self? {
-        guard degree > 0, !isNegative || degree % 2 == 1,
-            let root = storage.root(degree)
+    /// The exact root of the given degree, or `nil` when there is none.
+    ///
+    /// A degree above `Int.max` behaves as `Int.max` would, except for its parity.
+    public func root<Degree: Swift::BinaryInteger>(_ degree: Degree) -> Self? {
+        guard degree > 0, !isNegative || !degree.isMultiple(of: 2),
+            let root = storage.root(Int(clamping: degree))
         else { return nil }
         return Self(storage: root, negative: isNegative)
     }
@@ -70,6 +75,8 @@ extension Integer {
         )
     }
 
+    // swift-linter:disable:next compound identifier
+    // REASON: shape (a): no member of `Integer` shares the leading word `scaled`, so there is nothing to group; `rational` declares the same name.
     public func scaledApproximation<Scalar: BinaryFloatingPoint>(
         as type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
@@ -155,6 +162,8 @@ extension Integer: Swift::CustomStringConvertible {
 extension Integer {
     public var approximation: Double { approximation(as: Double.self) }
 
+    // swift-linter:disable:next compound identifier
+    // REASON: shape (a): no member of `Integer` shares the leading word `scaled`, so there is nothing to group; `rational` declares the same name.
     public var scaledApproximation: (significand: Double, exponent: Int) {
         scaledApproximation(as: Double.self)
     }

@@ -21,7 +21,7 @@ extension Integer.Shift {
     /// effect, except that `.exact` throws `.inexact` when high bits or the
     /// sign do not survive the shift.
     @inlinable
-    public func right(
+    internal func right(
         by count: Int,
         rounding rule: Rounding = .down
     ) throws(Rounding.Error) -> T {
@@ -95,6 +95,12 @@ extension Integer.Shift {
         }
     }
 
+    /// Shifts right by `count`, rounding the bits shifted out by `rule`.
+    ///
+    /// A negative `count` shifts left: no low bits are lost, so `rule` has no
+    /// effect, except that `.exact` throws `.inexact` when high bits or the
+    /// sign do not survive the shift. A `count` outside the range of `Int`
+    /// is clamped to it.
     @inlinable @inline(always)
     public func right<Count: BinaryInteger>(
         by count: Count,
