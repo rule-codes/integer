@@ -104,7 +104,7 @@ extension Integer {
         }
         var significand: Scalar = 0
         var weight: Scalar = 1
-        (last..<width).reversed().forEach { index in
+        for index in (last..<width).reversed() {
             if bit(at: index) { significand += weight }
             weight /= 2
         }
@@ -181,7 +181,7 @@ extension Integer: Swift::ExpressibleByIntegerLiteral {
     public init(integerLiteral value: Swift::StaticBigInt) {
         let negative = value.signum() < 0
         var words: [UInt32] = []
-        (0..<((value.bitWidth + UInt.bitWidth - 1) / UInt.bitWidth)).forEach { index in
+        for index in 0..<((value.bitWidth + UInt.bitWidth - 1) / UInt.bitWidth) {
             let word = negative ? ~value[index] : value[index]
             for offset in stride(from: 0, to: UInt.bitWidth, by: 32) {
                 words.append(UInt32(truncatingIfNeeded: word >> offset))

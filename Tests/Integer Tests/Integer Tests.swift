@@ -248,7 +248,7 @@ extension `Integer Tests`.`Integer arithmetic preserves exact values` {
 extension `Integer Tests` {
     @Suite struct `Clamping conversion` {
         @Test func `Clamping equals the exact conversion in range and the nearest bound outside it`() {
-            (-300...300).forEach { value in
+            for value in -300...300 {
                 let integer = Integer(value)
                 #expect(integer.clamped(Int8.self) == Int8(clamping: value))
                 #expect(integer.clamped(UInt8.self) == UInt8(clamping: value))

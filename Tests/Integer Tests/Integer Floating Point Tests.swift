@@ -6,7 +6,7 @@ enum `Integer Floating Point Tests` {}
 extension `Integer Floating Point Tests` {
     @Suite struct `Integer conversion rounds in the requested floating point format` {
         @Test func `Signed short integers agree with Swift conversions`() {
-            (Int(Int16.min)...Int(Int16.max)).forEach { value in
+            for value in Int(Int16.min)...Int(Int16.max) {
                 let integer = Integer(value)
                 #expect(integer.approximation(as: Float16.self) == Float16(value))
                 #expect(integer.approximation(as: Float.self) == Float(value))
