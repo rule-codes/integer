@@ -1,9 +1,0 @@
-description: "Directional sign for Swift — the axis-free positive/negative orientation, with opposite and signedness."
-topics:
-  - primitives
-  - direction
-  - geometry
-homepage: "https://rule.codes"
-readme:
-  family: E
-class: atom
