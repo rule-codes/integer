@@ -53,9 +53,6 @@ extension Integer {
         Self(storage: Natural.gcd(lhs.storage, rhs.storage), negative: false)
     }
 
-    /// The exact root of the given degree, or `nil` when there is none.
-    ///
-    /// A degree above `Int.max` behaves as `Int.max` would, except for its parity.
     public func root<Degree: Swift::BinaryInteger>(_ degree: Degree) -> Self? {
         guard degree > 0, !isNegative || !degree.isMultiple(of: 2),
             let root = storage.root(Int(clamping: degree))
@@ -89,8 +86,6 @@ extension Integer {
         approximation(scaled: Double.self)
     }
 
-    /// The value as a significand and a power of two: `significand * 2^exponent`. The significand
-    /// stays in range also when the value itself is too large or too small for `Scalar`.
     public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
@@ -137,7 +132,6 @@ extension Integer {
         T(description, radix: 10)
     }
 
-    /// The value in `type`, or the nearest bound of `type` when the value lies outside its range.
     public func clamped<T: Swift::FixedWidthInteger>(_ type: T.Type) -> T {
         if self < Integer(T.min) { return .min }
         if self > Integer(T.max) { return .max }
