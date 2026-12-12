@@ -128,14 +128,23 @@ extension Integer {
     }
 
     public func exactly<T: Swift::FixedWidthInteger>(_ type: T.Type) -> T? {
-
-        T(description, radix: 10)
+        var magnitude: T.Magnitude = 0
+        for word in storage.words.reversed() {
+            if magnitude != 0, magnitude.leadingZeroBitCount < 32 { return nil }
+            magnitude <<= 32
+            guard let part = T.Magnitude(exactly: word) else { return nil }
+            magnitude |= part
+        }
+        if isNegative {
+            guard magnitude <= T.min.magnitude else { return nil }
+            return 0 &- T(truncatingIfNeeded: magnitude)
+        }
+        guard magnitude <= T.max.magnitude else { return nil }
+        return T(magnitude)
     }
 
     public func clamped<T: Swift::FixedWidthInteger>(_ type: T.Type) -> T {
-        if self < Integer(T.min) { return .min }
-        if self > Integer(T.max) { return .max }
-        return exactly(type) ?? .max
+        exactly(type) ?? (isNegative ? .min : .max)
     }
 }
 

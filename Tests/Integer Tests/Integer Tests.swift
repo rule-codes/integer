@@ -39,6 +39,9 @@ extension `Integer Tests` {
             #expect(Integer(Int8.min).exactly(Int8.self) == .min)
             #expect(Integer(UInt8.max).exactly(UInt8.self) == .max)
             #expect(Integer(UInt8.max).description == "255")
+            #expect(Integer(256).exactly(UInt8.self) == nil && Integer(-129).exactly(Int8.self) == nil)
+            #expect(large.clamped(Int64.self) == .max && negative.clamped(Int64.self) == .min && Integer(-5).clamped(UInt8.self) == 0)
+            #expect(Integer(-128).clamped(Int8.self) == -128 && Integer(1 << 40).exactly(Int64.self) == 1 << 40)
             #expect(Integer(Int8.min).description == "-128")
             #expect(try JSONDecoder().decode(Integer.self, from: JSONEncoder().encode(large)) == large)
         }
