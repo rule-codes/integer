@@ -72,20 +72,6 @@ extension Integer {
         )
     }
 
-    @available(*, deprecated, renamed: "approximation(scaled:)")
-    // swift-linter:disable:next compound identifier
-    // REASON: deprecated forwarder that keeps the old name for one landing (rule-codes/Issues#100); the name is `approximation(scaled:)`.
-    public func scaledApproximation<Scalar: BinaryFloatingPoint>(
-        as type: Scalar.Type
-    ) -> (significand: Scalar, exponent: Int) {
-        approximation(scaled: type)
-    }
-
-    @available(*, deprecated, message: "rewrite: approximation(scaled: Double.self)")
-    public var scaledApproximation: (significand: Double, exponent: Int) {
-        approximation(scaled: Double.self)
-    }
-
     public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {

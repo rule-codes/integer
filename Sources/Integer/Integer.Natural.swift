@@ -32,8 +32,9 @@ extension Integer.Natural {
 
     internal static func + (lhs: Self, rhs: Self) -> Self {
         var words: [UInt32] = []
+        words.reserveCapacity(max(lhs.words.count, rhs.words.count) + 1)
         var carry: UInt64 = 0
-        (0..<max(lhs.words.count, rhs.words.count)).forEach { index in
+        for index in 0..<max(lhs.words.count, rhs.words.count) {
             let left = index < lhs.words.count ? UInt64(lhs.words[index]) : 0
             let right = index < rhs.words.count ? UInt64(rhs.words[index]) : 0
             let sum = left + right + carry
@@ -95,7 +96,7 @@ extension Integer.Natural {
         var quotient = [UInt32](repeating: 0, count: words.count)
         var remainder = Self()
         for index in words.indices.reversed() {
-            (0..<32).reversed().forEach { bit in
+            for bit in (0..<32).reversed() {
                 var carry = (words[index] >> bit) & 1
                 for position in remainder.words.indices {
                     let next = remainder.words[position] >> 31
@@ -138,7 +139,7 @@ extension Integer.Natural {
 extension Integer.Natural {
     internal var bitWidth: Int {
         guard let last = words.last else { return 0 }
-        return (words.count - 1) * 32 + 32 - last.leadingZeroBitCount
+        return words.count * 32 - last.leadingZeroBitCount
     }
     internal func root(_ degree: Int) -> Self? {
         precondition(degree > 0)
