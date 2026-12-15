@@ -215,3 +215,24 @@ extension Integer {
         lcm(Self(lhs), Self(rhs))
     }
 }
+
+extension Integer {
+
+    public func power(_ exponent: Self, modulo modulus: Self) throws(Error) -> Self {
+        guard !modulus.isZero else { throw .zeroDivisor }
+        guard !exponent.isNegative else { throw .negativeExponent }
+        let divisor = modulus.storage
+        var base = storage.divided(by: divisor).remainder
+        if isNegative, !base.isZero { base = divisor - base }
+        var result = Natural(1).divided(by: divisor).remainder
+        for word in exponent.storage.words.reversed() {
+            for bit in (0..<32).reversed() {
+                result = (result * result).divided(by: divisor).remainder
+                if (word >> bit) & 1 != 0 {
+                    result = (result * base).divided(by: divisor).remainder
+                }
+            }
+        }
+        return Self(storage: result, negative: false)
+    }
+}
