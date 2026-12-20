@@ -13,7 +13,7 @@ extension Integer {
     public static var one: Self { Self(storage: Natural(1), negative: false) }
     public var isZero: Bool { storage.isZero }
     public var absolute: Self { Self(storage: storage, negative: false) }
-    public var isOdd: Bool { (storage.words.first ?? 0) & 1 != 0 }
+    public var isOdd: Bool { storage.isOdd }
     // swift-linter:disable:next compound identifier
     // REASON: mirrors `Swift.BinaryInteger.bitWidth` and `Swift.StaticBigInt.bitWidth`, which `init(integerLiteral:)` reads.
     public var bitWidth: Int { storage.bitWidth }
@@ -75,13 +75,13 @@ extension Integer {
     public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
-        guard let top = storage.words.last else { return (0, 0) }
-        let width = storage.words.count * 32 - top.leadingZeroBitCount
+        guard !storage.isZero else { return (0, 0) }
+        let width = storage.bitWidth
         let precision = Scalar.significandBitCount + 1
         let retained = min(width, precision)
         let last = width - retained
         func bit(at index: Int) -> Bool {
-            storage.words[index / 32] & (UInt32(1) << (index % 32)) != 0
+            storage.word(at: index / 32) & (UInt32(1) << (index % 32)) != 0
         }
         var significand: Scalar = 0
         var weight: Scalar = 1
@@ -94,8 +94,8 @@ extension Integer {
             let wordIndex = guardIndex / 32
             let mask = (UInt32(1) << (guardIndex % 32)) - 1
             let sticky =
-                storage.words[..<wordIndex].contains { $0 != 0 }
-                || storage.words[wordIndex] & mask != 0
+                (0..<wordIndex).contains { storage.word(at: $0) != 0 }
+                || storage.word(at: wordIndex) & mask != 0
             if sticky || bit(at: last) { significand = significand.nextUp }
         }
         return (isNegative ? -significand : significand, width - 1)
@@ -104,6 +104,10 @@ extension Integer {
 
 extension Integer {
     public init<T: Swift::BinaryInteger>(_ value: T) {
+        if let magnitude = UInt128(exactly: value.magnitude) {
+            self.init(storage: Natural(magnitude), negative: value < 0)
+            return
+        }
         var magnitude = value.magnitude
         var words: [UInt32] = []
         while magnitude != 0 {
@@ -115,7 +119,8 @@ extension Integer {
 
     public func exactly<T: Swift::FixedWidthInteger>(_ type: T.Type) -> T? {
         var magnitude: T.Magnitude = 0
-        for word in storage.words.reversed() {
+        for index in (0..<storage.count).reversed() {
+            let word = storage.word(at: index)
             if magnitude != 0, magnitude.leadingZeroBitCount < 32 { return nil }
             magnitude <<= 32
             guard let part = T.Magnitude(exactly: word) else { return nil }
@@ -169,6 +174,14 @@ extension Integer {
 extension Integer: Swift::ExpressibleByIntegerLiteral {
     public init(integerLiteral value: Swift::StaticBigInt) {
         let negative = value.signum() < 0
+        if value.bitWidth <= 128 {
+            var bits: UInt128 = 0
+            for index in 0..<(128 / UInt.bitWidth) {
+                bits |= UInt128(value[index]) << (index * UInt.bitWidth)
+            }
+            self.init(storage: Natural(Int128(bitPattern: bits).magnitude), negative: negative)
+            return
+        }
         var words: [UInt32] = []
         for index in 0..<((value.bitWidth + UInt.bitWidth - 1) / UInt.bitWidth) {
             let word = negative ? ~value[index] : value[index]
@@ -225,7 +238,8 @@ extension Integer {
         var base = storage.divided(by: divisor).remainder
         if isNegative, !base.isZero { base = divisor - base }
         var result = Natural(1).divided(by: divisor).remainder
-        for word in exponent.storage.words.reversed() {
+        for index in (0..<exponent.storage.count).reversed() {
+            let word = exponent.storage.word(at: index)
             for bit in (0..<32).reversed() {
                 result = (result * result).divided(by: divisor).remainder
                 if (word >> bit) & 1 != 0 {
