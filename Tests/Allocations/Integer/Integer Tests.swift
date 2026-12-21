@@ -31,5 +31,62 @@
         func `Integer.lcm(_:_:) divides by the greatest common divisor and multiplies`() {
             Self.record("Integer.lcm(_:_:)", expected: 0) { Benchmark.consume(Integer.lcm(Self.large, Self.other)) }
         }
+
+        @Test
+        func `Integer.Shift.right(by:rounding:) of a machine integer is inline`() throws {
+            Self.record("Integer.Shift.right(by:rounding:)", expected: 0) {
+                Benchmark.consume(try? Int.max.shifted.right(by: 3 as Int))
+            }
+        }
+
+        @Test
+        func `Integer.init(integerLiteral:) of a small literal is inline`() {
+            Self.record("Integer.init(integerLiteral:)", expected: 0) {
+                let value: Integer = 1_000_000
+                Benchmark.consume(value)
+            }
+        }
+
+        @Test
+        func `Integer.init(from:) of a small value is inline`() throws {
+            let decoder = Text.Decoder(text: "1000000")
+            Self.record("Integer.init(from:)", expected: 0) {
+                do { Benchmark.consume(try Integer(from: decoder)) } catch {}
+            }
+        }
+
+        @Test
+        func `Integer.encode(to:) makes the description and boxes it`() throws {
+            let encoder = Text.Encoder()
+            Self.record("Integer.encode(to:)", expected: 2) {
+                do { try Self.large.encode(to: encoder) } catch {}
+            }
+        }
+    }
+
+    enum Text {
+        struct Decoder: Swift.Decoder, SingleValueDecodingContainer {
+            let text: String
+            var codingPath: [any CodingKey] { [] }
+            var userInfo: [CodingUserInfoKey: Any] { [:] }
+            func container<Key: CodingKey>(keyedBy type: Key.Type) throws -> KeyedDecodingContainer<Key> { fatalError("not used") }
+            func unkeyedContainer() throws -> any UnkeyedDecodingContainer { fatalError("not used") }
+            func singleValueContainer() throws -> any SingleValueDecodingContainer { self }
+            func decodeNil() -> Bool { false }
+            func decode<T: Decodable>(_ type: T.Type) throws -> T {
+                guard let value = text as? T else { fatalError("not used") }
+                return value
+            }
+        }
+
+        struct Encoder: Swift.Encoder, SingleValueEncodingContainer {
+            var codingPath: [any CodingKey] { [] }
+            var userInfo: [CodingUserInfoKey: Any] { [:] }
+            func container<Key: CodingKey>(keyedBy type: Key.Type) -> KeyedEncodingContainer<Key> { fatalError("not used") }
+            func unkeyedContainer() -> any UnkeyedEncodingContainer { fatalError("not used") }
+            func singleValueContainer() -> any SingleValueEncodingContainer { self }
+            func encodeNil() throws {}
+            func encode<T: Encodable>(_ value: T) throws { Benchmark.consume(value) }
+        }
     }
 #endif
