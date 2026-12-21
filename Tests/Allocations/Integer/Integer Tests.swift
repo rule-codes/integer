@@ -1,6 +1,7 @@
 #if (os(macOS) || os(Linux)) && !DEBUG
     import Benchmark
     import Integer
+    import Rounding
     import Testing
 
     extension Allocations {
@@ -35,7 +36,11 @@
         @Test
         func `Integer.Shift.right(by:rounding:) of a machine integer is inline`() throws {
             Self.record("Integer.Shift.right(by:rounding:)", expected: 0) {
-                Benchmark.consume(try? Int.max.shifted.right(by: 3 as Int))
+                do throws(Rounding.Error) {
+                    Benchmark.consume(try Int.max.shifted.right(by: 3 as Int))
+                } catch {
+                    Issue.record(error)
+                }
             }
         }
 
