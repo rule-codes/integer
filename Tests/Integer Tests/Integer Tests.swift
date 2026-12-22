@@ -263,3 +263,30 @@ extension `Integer Tests` {
         }
     }
 }
+
+extension `Integer Tests` {
+    @Suite struct `Integer properties and compound assignments` {
+        @Test func `parity and width are read below and above 128 bits`() {
+            let large: Integer = 1_606_938_044_258_990_275_541_962_092_341_162_602_522_202_993_782_792_835_301_376
+            #expect(!Integer.zero.isOdd && Integer(-3).isOdd && !Integer(4).isOdd)
+            #expect((large + 1).isOdd && !large.isOdd)
+            #expect(Integer.zero.bitWidth == 0 && Integer(255).bitWidth == 8 && Integer(-256).bitWidth == 9)
+            #expect(large.bitWidth == 201)
+        }
+
+        @Test func `compound assignments change the value in place`() {
+            var value: Integer = 5
+            value += 7
+            #expect(value == 12)
+            value -= 20
+            #expect(value == -8)
+            value *= -3
+            #expect(value == 24)
+        }
+
+        @Test func `the approximation is the nearest Double`() {
+            #expect(Integer(-12).approximation == -12.0)
+            #expect(Integer.zero.approximation == 0.0)
+        }
+    }
+}

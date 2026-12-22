@@ -198,7 +198,7 @@ extension Integer: Swift::ExpressibleByIntegerLiteral {
 extension Integer: Swift::LosslessStringConvertible {
 
     public init?(_ description: String) {
-        var digits = description.utf8[...]
+        var digits = Substring(description).utf8
         let negative = digits.first == 45
         if negative || digits.first == 43 { digits = digits.dropFirst() }
         guard !digits.isEmpty else { return nil }

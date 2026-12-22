@@ -219,7 +219,7 @@ extension Integer.Natural {
 extension Integer.Natural {
     internal var bitWidth: Int {
         if large.isEmpty { return 128 - small.leadingZeroBitCount }
-        return large.count * 32 - (large.last ?? 0).leadingZeroBitCount
+        return large.suffix(1).reduce(large.count * 32) { $0 - $1.leadingZeroBitCount }
     }
     internal func root(_ degree: Int) -> Self? {
         precondition(degree > 0)

@@ -100,3 +100,6 @@ extension Integer.Shift {
 }
 
 extension Integer.Shift: Swift::Sendable where T: Swift::Sendable {}
+
+extension Integer.Shift: Swift.Equatable where T: Swift.Equatable {}
+extension Integer.Shift: Swift.Hashable where T: Swift.Hashable {}
