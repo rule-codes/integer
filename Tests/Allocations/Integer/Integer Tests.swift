@@ -1,7 +1,6 @@
 #if (os(macOS) || os(Linux)) && !DEBUG
     import Benchmark
     import Integer
-    import Rounding
     import Testing
 
     extension Allocations {
@@ -52,17 +51,6 @@
             Self.record("Integer.power(_:modulo:)", expected: 91) {
                 do throws(Integer.Error) {
                     Benchmark.consume(try Self.wide.power(65537, modulo: Self.modulus))
-                } catch {
-                    Issue.record(error)
-                }
-            }
-        }
-
-        @Test
-        func `Integer.Shift.right(by:rounding:) of a machine integer is inline`() throws {
-            Self.record("Integer.Shift.right(by:rounding:)", expected: 0) {
-                do throws(Rounding.Error) {
-                    Benchmark.consume(try Int.max.shifted.right(by: 3 as Int))
                 } catch {
                     Issue.record(error)
                 }

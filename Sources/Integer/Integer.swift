@@ -14,9 +14,7 @@ extension Integer {
     public var isZero: Bool { storage.isZero }
     public var absolute: Self { Self(storage: storage, negative: false) }
     public var isOdd: Bool { storage.isOdd }
-    // swift-linter:disable:next compound identifier
-    // REASON: mirrors `Swift.BinaryInteger.bitWidth` and `Swift.StaticBigInt.bitWidth`, which `init(integerLiteral:)` reads.
-    public var bitWidth: Int { storage.bitWidth }
+    public var length: Int { storage.bitWidth }
 }
 
 extension Integer {
@@ -54,7 +52,7 @@ extension Integer {
     }
 
     public func root<Degree: Swift::BinaryInteger>(_ degree: Degree) -> Self? {
-        guard degree > 0, !isNegative || !degree.isMultiple(of: 2),
+        guard degree > 0, !isNegative || degree.trailingZeroBitCount == 0,
             let root = storage.root(Int(clamping: degree))
         else { return nil }
         return Self(storage: root, negative: isNegative)
@@ -130,8 +128,7 @@ extension Integer {
             guard magnitude <= T.min.magnitude else { return nil }
             return 0 &- T(truncatingIfNeeded: magnitude)
         }
-        guard magnitude <= T.max.magnitude else { return nil }
-        return T(magnitude)
+        return T(exactly: magnitude)
     }
 
     public func clamped<T: Swift::FixedWidthInteger>(_ type: T.Type) -> T {

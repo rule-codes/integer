@@ -2,6 +2,52 @@ import Foundation
 import Integer
 import Testing
 
+private protocol Layout {
+    static func bitWidth(of raw: Int) -> Int
+    static func fitted(_ raw: Int) -> Int
+}
+
+private enum Two: Layout {
+    static func bitWidth(of raw: Int) -> Int { 2 }
+    static func fitted(_ raw: Int) -> Int {
+        precondition((-2...1).contains(raw))
+        return raw
+    }
+}
+
+private struct Stub<Shape: Layout>: SignedInteger {
+    var raw: Int
+    init(_ raw: Int) { self.raw = Shape.fitted(raw) }
+    init(integerLiteral value: Int) { self.init(value) }
+    init?<T: BinaryInteger>(exactly source: T) { self.init(Int(source)) }
+    init<T: BinaryInteger>(_ source: T) { self.init(Int(source)) }
+    init<T: BinaryInteger>(truncatingIfNeeded source: T) { self.init(Int(truncatingIfNeeded: source)) }
+    init<T: BinaryInteger>(clamping source: T) { self.init(Int(clamping: source)) }
+    init?<T: BinaryFloatingPoint>(exactly source: T) { nil }
+    init<T: BinaryFloatingPoint>(_ source: T) { self.init(Int(source)) }
+    var bitWidth: Int { Shape.bitWidth(of: raw) }
+    var trailingZeroBitCount: Int { raw.trailingZeroBitCount }
+    var words: Int.Words { raw.words }
+    var magnitude: UInt { raw.magnitude }
+    static func + (lhs: Self, rhs: Self) -> Self { Self(lhs.raw + rhs.raw) }
+    static func - (lhs: Self, rhs: Self) -> Self { Self(lhs.raw - rhs.raw) }
+    static func * (lhs: Self, rhs: Self) -> Self { Self(lhs.raw * rhs.raw) }
+    static func / (lhs: Self, rhs: Self) -> Self { Self(lhs.raw / rhs.raw) }
+    static func % (lhs: Self, rhs: Self) -> Self { Self(lhs.raw % rhs.raw) }
+    static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
+    static func -= (lhs: inout Self, rhs: Self) { lhs = lhs - rhs }
+    static func *= (lhs: inout Self, rhs: Self) { lhs = lhs * rhs }
+    static func /= (lhs: inout Self, rhs: Self) { lhs = lhs / rhs }
+    static func %= (lhs: inout Self, rhs: Self) { lhs = lhs % rhs }
+    static func &= (lhs: inout Self, rhs: Self) { lhs.raw &= rhs.raw }
+    static func |= (lhs: inout Self, rhs: Self) { lhs.raw |= rhs.raw }
+    static func ^= (lhs: inout Self, rhs: Self) { lhs.raw ^= rhs.raw }
+    static func <<= <RHS: BinaryInteger>(lhs: inout Self, rhs: RHS) { lhs.raw <<= rhs }
+    static func >>= <RHS: BinaryInteger>(lhs: inout Self, rhs: RHS) { lhs.raw >>= rhs }
+    static prefix func ~ (value: Self) -> Self { Self(~value.raw) }
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.raw < rhs.raw }
+}
+
 enum `Integer Tests` {}
 
 extension `Integer Tests` {
@@ -58,6 +104,8 @@ extension `Integer Tests` {
             #expect(Integer(-1).root(UInt64.max - 1) == nil)
             #expect(Integer(2).root(UInt64.max) == nil)
             #expect(Integer(1).root(Int8(-1)) == nil)
+            #expect((-8 as Integer).root(Stub<Two>(1)) == -8)
+            #expect((-1 as Integer).root(Stub<Two>(1)) == -1)
             #expect(Integer.gcd(0, 0) == 0)
             #expect(throws: Integer.Error.zeroDivisor) { try Integer.one.quotientAndRemainder(dividingBy: .zero) }
         }
@@ -270,8 +318,8 @@ extension `Integer Tests` {
             let large: Integer = 1_606_938_044_258_990_275_541_962_092_341_162_602_522_202_993_782_792_835_301_376
             #expect(!Integer.zero.isOdd && Integer(-3).isOdd && !Integer(4).isOdd)
             #expect((large + 1).isOdd && !large.isOdd)
-            #expect(Integer.zero.bitWidth == 0 && Integer(255).bitWidth == 8 && Integer(-256).bitWidth == 9)
-            #expect(large.bitWidth == 201)
+            #expect(Integer.zero.length == 0 && Integer(255).length == 8 && Integer(-256).length == 9)
+            #expect(large.length == 201)
         }
 
         @Test func `compound assignments change the value in place`() {

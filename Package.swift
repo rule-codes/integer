@@ -7,9 +7,8 @@ let package = Package(
     products: [
         .library(name: "Integer", targets: ["Integer"])
     ],
-    dependencies: [.package(url: "https://github.com/rule-codes/rounding", branch: "main")],
     targets: [
-        .target(name: "Integer", dependencies: [.product(name: "Rounding", package: "rounding")], path: "Sources/Integer"),
+        .target(name: "Integer", path: "Sources/Integer"),
         .testTarget(name: "Integer Tests", dependencies: [.target(name: "Integer")], path: "Tests/Integer Tests"),
     ],
     swiftLanguageModes: [.v6]
