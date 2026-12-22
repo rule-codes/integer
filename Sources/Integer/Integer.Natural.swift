@@ -108,7 +108,6 @@ extension Integer.Natural {
         return Self(words: words)
     }
     internal static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
-    internal static func -= (lhs: inout Self, rhs: Self) { lhs = lhs - rhs }
     internal static func *= (lhs: inout Self, rhs: Self) { lhs = lhs * rhs }
 
     internal func divided(by divisor: Self) -> (quotient: Self, remainder: Self) {
@@ -130,18 +129,68 @@ extension Integer.Natural {
             }
             return (Self(words: quotient), Self(UInt128(remainder)))
         }
-        var quotient = [UInt32](repeating: 0, count: words.count)
-        var remainder = Self()
-        for index in words.indices.reversed() {
-            for bit in (0..<32).reversed() {
-                remainder = remainder + remainder + Self(UInt128((words[index] >> bit) & 1))
-                if remainder >= divisor {
-                    remainder -= divisor
-                    quotient[index] |= UInt32(1) << bit
-                }
+        return longDivided(by: divisor.words)
+    }
+
+    private func longDivided(by divisor: [UInt32]) -> (quotient: Self, remainder: Self) {
+        let length = divisor.count
+        let shift = divisor[length - 1].leadingZeroBitCount
+        let scaled = Self.shiftedLeft(divisor, by: shift, count: length)
+        var rest = Self.shiftedLeft(large, by: shift, count: large.count + 1)
+        var quotient = [UInt32](repeating: 0, count: large.count - length + 1)
+        let base: UInt64 = 1 << 32
+        let first = UInt64(scaled[length - 1])
+        let second = UInt64(scaled[length - 2])
+        for offset in quotient.indices.reversed() {
+            let top = UInt64(rest[offset + length]) << 32 | UInt64(rest[offset + length - 1])
+            var digit = top / first
+            var left = top % first
+            while digit >= base || digit * second > left << 32 | UInt64(rest[offset + length - 2]) {
+                digit -= 1
+                left += first
+                if left >= base { break }
             }
+            var carry: UInt64 = 0
+            var borrow: UInt64 = 0
+            for index in 0..<length {
+                let product = digit * UInt64(scaled[index]) + carry
+                carry = product >> 32
+                let difference = UInt64(rest[offset + index]) &- (product & (base - 1)) &- borrow
+                rest[offset + index] = UInt32(truncatingIfNeeded: difference)
+                borrow = difference >> 63
+            }
+            let difference = UInt64(rest[offset + length]) &- carry &- borrow
+            rest[offset + length] = UInt32(truncatingIfNeeded: difference)
+            if difference >> 63 != 0 {
+                digit -= 1
+                var sum: UInt64 = 0
+                for index in 0..<length {
+                    sum += UInt64(rest[offset + index]) + UInt64(scaled[index])
+                    rest[offset + index] = UInt32(truncatingIfNeeded: sum)
+                    sum >>= 32
+                }
+                rest[offset + length] &+= UInt32(truncatingIfNeeded: sum)
+            }
+            quotient[offset] = UInt32(truncatingIfNeeded: digit)
         }
-        return (Self(words: quotient), remainder)
+        for index in 0..<length {
+            let pair = UInt64(rest[index + 1]) << 32 | UInt64(rest[index])
+            rest[index] = UInt32(truncatingIfNeeded: pair >> shift)
+        }
+        rest.removeLast(rest.count - length)
+        return (Self(words: quotient), Self(words: rest))
+    }
+
+    private static func shiftedLeft(_ words: [UInt32], by shift: Int, count: Int) -> [UInt32] {
+        var result = [UInt32](repeating: 0, count: count)
+        var carry: UInt32 = 0
+        for index in words.indices {
+            let wide = UInt64(words[index]) << shift
+            result[index] = UInt32(truncatingIfNeeded: wide) | carry
+            carry = UInt32(truncatingIfNeeded: wide >> 32)
+        }
+        if count > words.count { result[words.count] = carry }
+        return result
     }
 
     internal static func gcd(_ lhs: Self, _ rhs: Self) -> Self {

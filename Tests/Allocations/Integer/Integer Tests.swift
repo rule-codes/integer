@@ -33,6 +33,31 @@
             Self.record("Integer.lcm(_:_:)", expected: 0) { Benchmark.consume(Integer.lcm(Self.large, Self.other)) }
         }
 
+        static let wide: Integer = 0xf123_4567_89ab_cdef_f123_4567_89ab_cdef_f123_4567_89ab_cdef_f123_4567_89ab_cdef
+        static let modulus: Integer = 0xc000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0001
+
+        @Test
+        func `Integer.quotientAndRemainder(dividingBy:) of a value above 2^128 divides by words`() throws {
+            Self.record("Integer.quotientAndRemainder(dividingBy:)", expected: 3) {
+                do throws(Integer.Error) {
+                    Benchmark.consume(try Self.wide.quotientAndRemainder(dividingBy: Self.modulus))
+                } catch {
+                    Issue.record(error)
+                }
+            }
+        }
+
+        @Test
+        func `Integer.power(_:modulo:) of a value above 2^128 squares and divides`() throws {
+            Self.record("Integer.power(_:modulo:)", expected: 91) {
+                do throws(Integer.Error) {
+                    Benchmark.consume(try Self.wide.power(65537, modulo: Self.modulus))
+                } catch {
+                    Issue.record(error)
+                }
+            }
+        }
+
         @Test
         func `Integer.Shift.right(by:rounding:) of a machine integer is inline`() throws {
             Self.record("Integer.Shift.right(by:rounding:)", expected: 0) {
