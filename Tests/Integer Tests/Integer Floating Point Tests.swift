@@ -33,6 +33,41 @@ extension `Integer Floating Point Tests` {
             #expect((-huge).approximation(as: Double.self) == -.infinity)
             #expect(Integer.zero.approximation(as: Float.self).sign == .plus)
         }
+
+        @Test func `A whole floating point value gives the integer it is`() {
+            for value in Int(Int16.min)...Int(Int16.max) {
+                #expect(Integer(exactly: Double(value)) == Integer(value))
+                #expect(Integer(exactly: Float(value)) == Integer(value))
+            }
+            for exponent in [0, 1, 23, 24, 52, 53, 127, 128, 129, 1000, 1023] {
+                let value = Double(sign: .minus, exponent: exponent, significand: 1)
+                #expect(Integer(exactly: value) == -powerOfTwo(exponent))
+                #expect(Integer(exactly: value)?.approximation == value)
+            }
+            let largest = (powerOfTwo(53) - 1) * powerOfTwo(971)
+            #expect(Integer(exactly: Double.greatestFiniteMagnitude) == largest)
+            #expect(Integer(exactly: Float16(65504)) == 65504)
+            #expect(Integer(exactly: -0.0) == .zero)
+        }
+
+        @Test func `A fraction is refused exactly and dropped toward zero`() {
+            for (value, whole) in [(0.5, 0), (-0.99, 0), (1.5, 1), (-1.5, -1), (4_503_599_627_370_495.5, 4_503_599_627_370_495)] {
+                #expect(Integer(exactly: value) == nil)
+                #expect(Integer(towardZero: value) == Integer(whole))
+            }
+            #expect(Integer(towardZero: Double.leastNonzeroMagnitude) == .zero)
+            for value in [Double.infinity, -.infinity, .nan] {
+                #expect(Integer(exactly: value) == nil)
+                #expect(Integer(towardZero: value) == nil)
+            }
+        }
+
+        #if arch(x86_64) && !os(Windows)
+            @Test func `A Float80 keeps its explicit leading bit`() {
+                #expect(Integer(exactly: Float80(UInt64.max)) == Integer(UInt64.max))
+                #expect(Integer(towardZero: Float80(-2.5)) == -2)
+            }
+        #endif
     }
 }
 

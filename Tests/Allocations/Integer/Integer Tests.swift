@@ -82,6 +82,56 @@
         }
     }
 
+    extension Allocations {
+        static let natural: Integer.Natural = 0xffff_ffff
+
+        @Test
+        func `Integer.init(sign:magnitude:) is inline`() {
+            Self.record("Integer.init(sign:magnitude:)", expected: 0) {
+                Benchmark.consume(Integer(sign: .minus, magnitude: Self.natural))
+            }
+        }
+
+        @Test
+        func `Integer.init(exactly:) of a small value is inline`() {
+            Self.record("Integer.init(exactly:)", expected: 0) { Benchmark.consume(Integer(exactly: 1_000_000.0)) }
+        }
+
+        @Test
+        func `Integer.init(towardZero:) of a small value is inline`() {
+            Self.record("Integer.init(towardZero:)", expected: 0) { Benchmark.consume(Integer(towardZero: -1.5)) }
+        }
+
+        @Test
+        func `Integer.init(_:radix:) of short text is inline`() {
+            Self.record("Integer.init(_:radix:)", expected: 0) { Benchmark.consume(Integer("-ff", radix: 16)) }
+        }
+
+        @Test
+        func `Integer.description(radix:) makes the text`() {
+            Self.record("Integer.description(radix:)", expected: 1) { Benchmark.consume(Self.large.description(radix: 2)) }
+        }
+
+        @Test
+        func `Integer.Natural.init(exactly:) of a machine integer is inline`() {
+            Self.record("Integer.Natural.init(exactly:)", expected: 0) { Benchmark.consume(Integer.Natural(exactly: 5)) }
+        }
+
+        @Test
+        func `Integer.Natural.init(_:radix:) of short text is inline`() {
+            Self.record("Integer.Natural.init(_:radix:)", expected: 0) {
+                Benchmark.consume(Integer.Natural("ff", radix: 16))
+            }
+        }
+
+        @Test
+        func `Integer.Natural.description(radix:) makes the text`() {
+            Self.record("Integer.Natural.description(radix:)", expected: 1) {
+                Benchmark.consume(Self.natural.description(radix: 2))
+            }
+        }
+    }
+
     enum Text {
         struct Decoder: Swift.Decoder, SingleValueDecodingContainer {
             let text: String
