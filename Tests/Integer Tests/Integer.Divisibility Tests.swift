@@ -6,11 +6,22 @@ enum `Integer.Divisibility Tests` {}
 extension `Integer.Divisibility Tests` {
     @Suite struct `Integer divisibility covers signed boundaries` {
         @Test func `Signed minima are widened before taking magnitudes`() {
-            #expect(Integer.gcd(Int8.min, 2) == 2)
-            #expect(Integer.gcd(Int8.min, 0) == 128)
-            #expect(Integer.lcm(Int8.min, 3) == 384)
-            #expect(Integer.lcm(Int64.min, 3).description == "27670116110564327424")
-            #expect(Integer.lcm(Int8.min, 3).exactly(Int8.self) == nil)
+            #expect(Integer.gcd(Integer(Int8.min), 0) == 128)
+            #expect(Integer.lcm(Integer(Int8.min), 3) == 384)
+            #expect(Integer.lcm(Integer(Int64.min), 3).description == "27670116110564327424")
+        }
+
+        @Test func `Machine integers give back their own type, or none where the result does not fit`() {
+            #expect(Integer.gcd(Int8.min, 2) == Int8(2))
+            #expect(Integer.gcd(Int8.min, 0) == nil)
+            #expect(Integer.gcd(Int8.min, .min) == nil)
+            #expect(Integer.lcm(Int8.min, 3) == nil)
+            #expect(Integer.lcm(Int8.min, .min) == nil)
+            #expect(Integer.lcm(UInt8(16), 24) == UInt8(48))
+            #expect(Integer.lcm(UInt8(32), 24) == UInt8(96))
+            #expect(Integer.lcm(UInt8(32), 9) == nil)
+            #expect(Integer.gcd(Int128.min, Int128(1) << 100) == Int128(1) << 100)
+            #expect(Integer.lcm(UInt128.max, 1) == UInt128.max)
         }
 
         @Test func `The divisibility identity holds across the signed byte domain`() throws {
@@ -18,8 +29,10 @@ extension `Integer.Divisibility Tests` {
                 for b in -12...12 {
                     let x = Integer(a)
                     let y = Integer(b)
-                    let gcd = Integer.gcd(Int8(a), Int8(b))
-                    let lcm = Integer.lcm(Int8(a), Int8(b))
+                    let gcd = Integer.gcd(x, y)
+                    let lcm = Integer.lcm(x, y)
+                    #expect(Integer.gcd(Int8(a), Int8(b)) == gcd.exactly(Int8.self))
+                    #expect(Integer.lcm(Int8(a), Int8(b)) == lcm.exactly(Int8.self))
                     #expect(gcd * lcm == (x * y).absolute)
                     if !gcd.isZero {
                         #expect(try x.quotientAndRemainder(dividingBy: gcd).remainder == .zero)

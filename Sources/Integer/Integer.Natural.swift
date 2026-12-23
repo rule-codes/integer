@@ -232,23 +232,8 @@ extension Integer.Natural {
     }
 
     public func root<Degree: Swift::BinaryInteger>(_ degree: Degree) -> Self? {
-        guard degree > 0 else { return nil }
-        if isZero || self == Self(1) || degree == 1 { return self }
-        guard degree <= length else { return nil }
-        let count = Int(degree)
-        var low = Self(1)
-        var high = Self(1) << ((length - 1) / count + 1)
-        while low <= high {
-            let middle = (low + high) >> 1
-            var value = Self(1)
-            for _ in 0..<count {
-                value *= middle
-                if value > self { break }
-            }
-            if value == self { return middle }
-            if value < self { low = middle + Self(1) } else { high = middle.reduced(by: Self(1)) }
-        }
-        return nil
+        guard let result = root(towardZero: degree), result.remainder.isZero else { return nil }
+        return result.root
     }
 }
 
@@ -509,5 +494,56 @@ extension Integer.Natural: Swift::LosslessStringConvertible {
             scale *= base
         }
         self = value * Self(scale) + Self(part)
+    }
+}
+
+extension Integer.Natural {
+    public func inverse(modulo modulus: Self) throws(Integer.Error) -> Self? {
+        guard !modulus.isZero else { throw .zeroDivisor }
+        var previous = (remainder: modulus, factor: Self())
+        var current = (remainder: divided(by: modulus).remainder, factor: Self(1))
+        var isNegative = true
+        while !current.remainder.isZero {
+            let (quotient, remainder) = previous.remainder.divided(by: current.remainder)
+            (previous, current) = (current, (remainder, previous.factor + quotient * current.factor))
+            isNegative.toggle()
+        }
+        guard previous.remainder == Self(1) else { return nil }
+        return isNegative && !previous.factor.isZero ? modulus.reduced(by: previous.factor) : previous.factor
+    }
+
+    public func power(_ exponent: some Swift::BinaryInteger) throws(Integer.Error) -> Self {
+        guard exponent >= 0 else { throw .negativeExponent }
+        var result = Self(1)
+        var square = self
+        var rest = exponent
+        while rest > 0 {
+            if rest & 1 == 1 { result *= square }
+            rest >>= 1
+            if rest > 0 { square *= square }
+        }
+        return result
+    }
+
+    public func root(towardZero degree: some Swift::BinaryInteger) -> (root: Self, remainder: Self)? {
+        guard degree > 0 else { return nil }
+        if isZero || degree == 1 { return (self, Self()) }
+        guard degree < length, let count = Int(exactly: degree) else { return (Self(1), reduced(by: Self(1))) }
+        let others = Self(UInt(count - 1))
+        var root = Self(1) << ((length - 1) / count + 1)
+        while true {
+            let next = (others * root + divided(by: root.raised(to: count - 1)).quotient)
+                .divided(by: Self(UInt(count))).quotient
+            guard next < root else { return (root, reduced(by: root.raised(to: count))) }
+            root = next
+        }
+    }
+
+    private func raised(to exponent: Int) -> Self {
+        do throws(Integer.Error) {
+            return try power(exponent)
+        } catch {
+            preconditionFailure()
+        }
     }
 }

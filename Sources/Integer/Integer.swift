@@ -251,12 +251,22 @@ extension Integer {
         Self(Natural.lcm(lhs.magnitude, rhs.magnitude))
     }
 
-    public static func gcd<T: Swift::BinaryInteger>(_ lhs: T, _ rhs: T) -> Self {
-        gcd(Self(lhs), Self(rhs))
+    public static func gcd<T: Swift::BinaryInteger>(_ lhs: T, _ rhs: T) -> T? {
+        var left = lhs.magnitude
+        var right = rhs.magnitude
+        while right != 0 {
+            (left, right) = (right, left % right)
+        }
+        return T(exactly: left)
     }
 
-    public static func lcm<T: Swift::BinaryInteger>(_ lhs: T, _ rhs: T) -> Self {
-        lcm(Self(lhs), Self(rhs))
+    public static func lcm<T: Swift::BinaryInteger>(_ lhs: T, _ rhs: T) -> T? {
+        let multiple = Natural.lcm(Self(lhs).magnitude, Self(rhs).magnitude)
+        var value = T.zero
+        for index in (0..<multiple.count).reversed() {
+            value = value << 32 | T(truncatingIfNeeded: multiple.word(at: index))
+        }
+        return Self(value) == Self(multiple) ? value : nil
     }
 }
 
@@ -268,5 +278,24 @@ extension Integer {
         let result = try magnitude.power(exponent.magnitude, modulo: modulus.magnitude)
         guard isNegative, exponent.isOdd, !result.isZero else { return Self(result) }
         return Self(modulus.magnitude.reduced(by: result))
+    }
+}
+
+extension Integer {
+    public func inverse(modulo modulus: Self) throws(Error) -> Self? {
+        guard let inverse = try magnitude.inverse(modulo: modulus.magnitude) else { return nil }
+        return Self(isNegative && !inverse.isZero ? modulus.magnitude.reduced(by: inverse) : inverse)
+    }
+
+    public func power(_ exponent: some Swift::BinaryInteger) throws(Error) -> Self {
+        let result = Self(try magnitude.power(exponent))
+        return isNegative && exponent & 1 == 1 ? -result : result
+    }
+
+    public func root(towardZero degree: some Swift::BinaryInteger) -> (root: Self, remainder: Self)? {
+        guard !isNegative || degree & 1 == 1, let (root, remainder) = magnitude.root(towardZero: degree) else {
+            return nil
+        }
+        return isNegative ? (-Self(root), -Self(remainder)) : (Self(root), Self(remainder))
     }
 }

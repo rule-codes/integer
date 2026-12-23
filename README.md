@@ -29,3 +29,5 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `Integer` (struct)
 - `Integer.Error` (enum)
+- `Integer.Natural` (struct)
+- `Integer.Primality` (enum)
