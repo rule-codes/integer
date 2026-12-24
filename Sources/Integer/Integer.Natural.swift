@@ -271,7 +271,9 @@ extension Integer.Natural {
         self = large.isEmpty ? Self(small) : Self(words: large)
     }
 
-    public func words<Word: Swift::FixedWidthInteger & Swift::UnsignedInteger>(as type: Word.Type) -> [Word] {
+    @inlinable public func words<Word: Swift::FixedWidthInteger & Swift::UnsignedInteger>(
+        as type: Word.Type
+    ) -> [Word] {
         (0..<(length + Word.bitWidth - 1) / Word.bitWidth).map { index in
             var word: Word = 0
             for offset in stride(from: 0, to: Word.bitWidth, by: 32) {
@@ -281,7 +283,7 @@ extension Integer.Natural {
         }
     }
 
-    private func bits(from index: Int) -> UInt32 {
+    @usableFromInline internal func bits(from index: Int) -> UInt32 {
         let pair = UInt64(word(at: index / 32 + 1)) << 32 | UInt64(word(at: index / 32))
         return UInt32(truncatingIfNeeded: pair >> (index % 32))
     }
