@@ -2,7 +2,7 @@ public struct Integer: Hashable, Sendable {
     public let magnitude: Natural
     public let isNegative: Bool
 
-    internal init(magnitude: Natural, negative: Bool) {
+    @usableFromInline internal init(magnitude: Natural, negative: Bool) {
         self.magnitude = magnitude
         self.isNegative = !magnitude.isZero && negative
     }
@@ -65,7 +65,7 @@ extension Integer {
 
 extension Integer {
 
-    public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
+    @inlinable public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
         let value = approximation(scaled: type)
         return Scalar(
             sign: isNegative ? .minus : .plus,
@@ -74,11 +74,25 @@ extension Integer {
         )
     }
 
-    public func approximation<Scalar: BinaryFloatingPoint>(
+    @inlinable public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
         guard !magnitude.isZero else { return (0, 0) }
         let width = magnitude.length
+        let dropped = UInt64.bitWidth - Int(Scalar.significandBitCount) - 1
+        if dropped > 0 {
+            let word = magnitude.leadingWord
+            let (kept, half) = (word >> dropped, UInt64(1) << (dropped - 1))
+            let rest = word & (half &+ half &- 1)
+            let isAbove = rest > half || rest == half && magnitude.zeros.trailing < width - UInt64.bitWidth
+            let isUp = isAbove || rest == half && kept & 1 == 1
+            let significand = Scalar(
+                sign: isNegative ? .minus : .plus,
+                exponent: Scalar.Exponent(-Int(Scalar.significandBitCount)),
+                significand: Scalar(isUp ? kept + 1 : kept)
+            )
+            return (significand, width - 1)
+        }
         let precision = Scalar.significandBitCount + 1
         let retained = min(width, precision)
         let last = width - retained
@@ -196,11 +210,11 @@ extension Integer {
 }
 
 extension Integer {
-    private init(pattern: Natural, negative: Bool) {
+    @usableFromInline internal init(pattern: Natural, negative: Bool) {
         self.init(magnitude: negative ? pattern + Natural(1) : pattern, negative: negative)
     }
 
-    private var pattern: Natural { isNegative ? magnitude.reduced(by: Natural(1)) : magnitude }
+    @usableFromInline internal var pattern: Natural { isNegative ? magnitude.reduced(by: Natural(1)) : magnitude }
 
     public func bit(at index: some Swift::BinaryInteger) -> Bool {
         index >= 0 && pattern.bit(at: index) != isNegative
@@ -226,11 +240,11 @@ extension Integer {
         Self(pattern: lhs.pattern ^ rhs.pattern, negative: lhs.isNegative != rhs.isNegative)
     }
 
-    public static func << <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
+    @inlinable public static func << <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
         rhs < 0 ? lhs >> rhs.magnitude : Self(magnitude: lhs.magnitude << rhs, negative: lhs.isNegative)
     }
 
-    public static func >> <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
+    @inlinable public static func >> <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
         rhs < 0 ? lhs << rhs.magnitude : Self(pattern: lhs.pattern >> rhs, negative: lhs.isNegative)
     }
 

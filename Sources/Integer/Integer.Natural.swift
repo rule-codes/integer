@@ -333,6 +333,12 @@ extension Integer.Natural {
         return large.suffix(1).reduce(large.count * 32) { $0 - $1.leadingZeroBitCount }
     }
 
+    public var leadingWord: UInt64 {
+        let width = length
+        if width >= UInt64.bitWidth { return UInt64(bits(from: width - 32)) << 32 | UInt64(bits(from: width - 64)) }
+        return isZero ? 0 : UInt64(truncatingIfNeeded: small) << (UInt64.bitWidth - width)
+    }
+
     public var zeros: (leading: Int, trailing: Int) {
         guard !isZero else { return (0, 0) }
         let leading = count * 32 - length
@@ -363,12 +369,12 @@ extension Integer.Natural {
 }
 
 extension Integer.Natural {
-    public static func << <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
+    @inlinable public static func << <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
         let count = Int(clamping: rhs.magnitude)
         return rhs < 0 ? lhs.lowered(by: count) : lhs.raised(by: count)
     }
 
-    public static func >> <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
+    @inlinable public static func >> <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
         let count = Int(clamping: rhs.magnitude)
         return rhs < 0 ? lhs.raised(by: count) : lhs.lowered(by: count)
     }
@@ -377,16 +383,21 @@ extension Integer.Natural {
 
     public static func >>= <Count: Swift::BinaryInteger>(lhs: inout Self, rhs: Count) { lhs = lhs >> rhs }
 
-    private func raised(by count: Int) -> Self {
+    @usableFromInline internal func raised(by count: Int) -> Self {
         if isZero { return self }
         if large.isEmpty, count <= small.leadingZeroBitCount { return Self(small << count) }
         let shifted = Self.shiftedLeft(words, by: count % 32, count: self.count + 1)
         return Self(words: [UInt32](repeating: 0, count: count / 32) + shifted)
     }
 
-    private func lowered(by count: Int) -> Self {
+    @usableFromInline internal func lowered(by count: Int) -> Self {
         if large.isEmpty { return Self(small >> count) }
         guard count < length else { return Self() }
+        if length - count <= UInt128.bitWidth {
+            var value: UInt128 = 0
+            for part in 0..<4 { value |= UInt128(bits(from: count + part * 32)) << (part * 32) }
+            return Self(value)
+        }
         return Self(words: (0..<(large.count - count / 32)).map { bits(from: count + $0 * 32) })
     }
 
