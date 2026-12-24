@@ -24,6 +24,27 @@ extension `Integer.Divisibility Tests` {
             #expect(Integer.lcm(UInt128.max, 1) == UInt128.max)
         }
 
+        @Test func `The greatest common divisor of long numbers is the one Euclid's steps give`() throws {
+            var generator = Seeded(state: 6588)
+            func number() -> Integer {
+                let words = (0..<Int.random(in: 0...12, using: &generator)).map { _ in
+                    Bool.random(using: &generator) ? UInt32.random(in: .min ... .max, using: &generator) : .max
+                }
+                return Integer(Integer.Natural(words: words))
+            }
+            func euclid(_ lhs: Integer, _ rhs: Integer) throws -> Integer {
+                var (left, right) = (lhs, rhs)
+                while !right.isZero { (left, right) = (right, try left.quotientAndRemainder(dividingBy: right).remainder) }
+                return left
+            }
+            for _ in 0..<2_000 {
+                let shared = number()
+                let (x, y) = (number() * shared, number() * shared)
+                #expect(Integer.gcd(x, y) == (try euclid(x, y)))
+                #expect(Integer.gcd(x, x + shared) == (try euclid(x, x + shared)))
+            }
+        }
+
         @Test func `The divisibility identity holds across the signed byte domain`() throws {
             for a in -128...127 {
                 for b in -12...12 {

@@ -22,7 +22,9 @@ extension Integer {
                 }
                 self.init(value)
             } else {
-                self.init(small: 0, large: count == words.count ? words : Array(words[..<count]))
+                var large = words
+                large.removeLast(large.count - count)
+                self.init(small: 0, large: large)
             }
         }
     }
@@ -91,19 +93,24 @@ extension Integer.Natural {
         if lhs.large.isEmpty, rhs.large.isEmpty {
             let (high, low) = lhs.small.multipliedFullWidth(by: rhs.small)
             if high == 0 { return Self(low) }
+            var words = [UInt32](repeating: 0, count: 8)
+            for index in 0..<4 {
+                words[index] = UInt32(truncatingIfNeeded: low >> (index * 32))
+                words[index + 4] = UInt32(truncatingIfNeeded: high >> (index * 32))
+            }
+            return Self(words: words)
         }
-        let left = lhs.words
-        let right = rhs.words
-        var words = [UInt32](repeating: 0, count: left.count + right.count)
-        for i in left.indices {
+        let (m, n) = (lhs.count, rhs.count)
+        var words = [UInt32](repeating: 0, count: m + n)
+        for i in 0..<m {
+            let factor = UInt64(lhs.word(at: i))
             var carry: UInt64 = 0
-            for j in right.indices {
-                let index = i + j
-                let product = UInt64(left[i]) * UInt64(right[j]) + UInt64(words[index]) + carry
-                words[index] = UInt32(truncatingIfNeeded: product)
+            for j in 0..<n {
+                let product = factor * UInt64(rhs.word(at: j)) + UInt64(words[i + j]) + carry
+                words[i + j] = UInt32(truncatingIfNeeded: product)
                 carry = product >> 32
             }
-            words[i + right.count] = UInt32(carry)
+            words[i + n] = UInt32(carry)
         }
         return Self(words: words)
     }
@@ -205,12 +212,45 @@ extension Integer.Natural {
     }
 
     public static func gcd(_ lhs: Self, _ rhs: Self) -> Self {
-        var left = lhs
-        var right = rhs
-        while !right.isZero {
-            (left, right) = (right, left.divided(by: right).remainder)
+        var (left, right) = lhs < rhs ? (rhs, lhs) : (lhs, rhs)
+        while !right.large.isEmpty {
+            let shift = left.length - 62
+            var (x, y) = (left.leading(from: shift), right.leading(from: shift))
+            var (a, b, c, d): (Int64, Int64, Int64, Int64) = (1, 0, 0, 1)
+            while y + c != 0, y + d != 0 {
+                let quotient = (x + a) / (y + c)
+                guard quotient == (x + b) / (y + d) else { break }
+                (a, c) = (c, a - quotient * c)
+                (b, d) = (d, b - quotient * d)
+                (x, y) = (y, x - quotient * y)
+            }
+            if b == 0 {
+                (left, right) = (right, left.divided(by: right).remainder)
+            } else {
+                (left, right) = (combined(a, left, b, right), combined(c, left, d, right))
+            }
         }
-        return left
+        if right.isZero { return left }
+        var (x, y) = (right.small, left.divided(by: right).remainder.small)
+        while y != 0 { (x, y) = (y, x % y) }
+        return Self(x)
+    }
+
+    private func leading(from index: Int) -> Int64 {
+        let low = UInt64(bits(from: index))
+        return Int64(bitPattern: UInt64(bits(from: index + 32)) << 32 | low)
+    }
+
+    private static func combined(_ a: Int64, _ lhs: Self, _ b: Int64, _ rhs: Self) -> Self {
+        var words = [UInt32](repeating: 0, count: max(lhs.count, rhs.count))
+        var carry: Int128 = 0
+        for index in words.indices {
+            let sum = Int128(a) * Int128(lhs.word(at: index)) + Int128(b) * Int128(rhs.word(at: index)) + carry
+            words[index] = UInt32(truncatingIfNeeded: sum)
+            carry = sum >> 32
+        }
+        precondition(carry == 0)
+        return Self(words: words)
     }
 
     public static func lcm(_ lhs: Self, _ rhs: Self) -> Self {

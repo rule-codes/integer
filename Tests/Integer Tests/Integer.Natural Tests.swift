@@ -1,5 +1,6 @@
-import Integer
 import Testing
+
+@testable import Integer
 
 struct Samples {
     private var state: UInt64
@@ -231,5 +232,14 @@ struct Samples {
         #expect((Integer.Natural.one << 128).exactly(UInt128.self) == nil)
         #expect((Integer.Natural.one << 128).clamped(Int.self) == .max)
         #expect(Integer.Natural(UInt128.max).exactly(UInt128.self) == .max)
+    }
+
+    @Test func `a number below 2^128 is held without an array, and a longer product is the sum of its shifts`() {
+        let below = Integer.Natural(UInt64.max)
+        #expect((below * below).large.isEmpty)
+        let long = Integer.Natural(UInt128.max)
+        #expect(!(long * long).large.isEmpty)
+        #expect(long * long == (long << 128).reduced(by: long))
+        #expect(long * long * long == (long * long << 128).reduced(by: long * long))
     }
 }
