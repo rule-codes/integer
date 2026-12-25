@@ -98,3 +98,5 @@ extension Integer.Sum {
         }
     }
 }
+
+extension Integer.Sum: Swift.Sendable {}
