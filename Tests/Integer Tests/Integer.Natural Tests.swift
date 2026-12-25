@@ -242,4 +242,54 @@ struct Samples {
         #expect(long * long == (long << 128).reduced(by: long))
         #expect(long * long * long == (long * long << 128).reduced(by: long * long))
     }
+
+    static let wide: [Integer.Natural] = {
+        var samples = Samples(seed: 8635)
+        return (1...40).map { count in Integer.Natural(words: (0..<count).map { _ in samples.next() }) }
+    }()
+
+    @Test func `text in a radix that is a power of two agrees with division`() throws {
+        for value in Self.wide {
+            for radix in [2, 4, 8, 16, 32] {
+                var rest = value
+                var digits: [String] = []
+                while !rest.isZero {
+                    let (quotient, remainder) = try rest.quotientAndRemainder(dividingBy: Integer.Natural(exactly: radix) ?? .zero)
+                    digits.append(String(try #require(remainder.exactly(Int.self)), radix: radix))
+                    rest = quotient
+                }
+                #expect(value.description(radix: radix) == digits.reversed().joined())
+            }
+        }
+    }
+
+    @Test func `bytes and words of a wide value give it back`() throws {
+        for value in Self.wide {
+            let bytes = value.bytes
+            for drop in 0..<9 {
+                let low = value & (try (Integer.Natural.one << ((bytes.count - drop) * 8)) - .one)
+                let part = Array(bytes.dropFirst(drop))
+                #expect(Integer.Natural(bigEndian: part) == low)
+                #expect(Integer.Natural(bigEndian: part[...]) == low)
+                #expect(Integer.Natural(bigEndian: part.reversed().reversed() as ReversedCollection) == low)
+            }
+            #expect(Integer.Natural(words: value.words(as: UInt64.self)) == value)
+            #expect(Integer.Natural(words: value.words(as: UInt32.self)) == value)
+            #expect(Integer.Natural(words: value.words(as: UInt8.self)) == value)
+        }
+    }
+
+    @Test func `a power under a modulus of one word agrees with division`() throws {
+        var samples = Samples(seed: 64)
+        let moduli: [UInt64] = [1, 2, 3, 1 << 32, .max] + (0..<20).map { _ in samples.next() | 1 }
+        for word in moduli {
+            let modulus = Integer.Natural(word)
+            let base = Integer.Natural(samples.machine())
+            var expected = try Integer.Natural.one.quotientAndRemainder(dividingBy: modulus).remainder
+            for exponent: UInt64 in 0..<20 {
+                #expect(try base.power(Integer.Natural(exponent), modulo: modulus) == expected)
+                expected = try (expected * base).quotientAndRemainder(dividingBy: modulus).remainder
+            }
+        }
+    }
 }
