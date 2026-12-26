@@ -46,6 +46,11 @@ extension Integer.Natural {
         return index < 4 ? UInt32(truncatingIfNeeded: small >> (index * 32)) : 0
     }
 
+    internal func limb(at index: Int) -> UInt64 {
+        guard large.isEmpty else { return UInt64(word(at: 2 * index + 1)) << 32 | UInt64(word(at: 2 * index)) }
+        return index < 2 ? UInt64(truncatingIfNeeded: small >> (index * 64)) : 0
+    }
+
     internal var words: [UInt32] {
         guard large.isEmpty else { return large }
         return (0..<count).map { word(at: $0) }

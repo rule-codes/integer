@@ -1,13 +1,13 @@
 extension Integer {
     public struct Sum {
-        private var words = InlineArray<48, UInt32>(repeating: 0)
+        private var limbs = InlineArray<24, UInt64>(repeating: 0)
         private var spilled = Integer.zero
 
         public init() {}
     }
 }
 
-private let capacity = 48
+private let capacity = 24
 
 extension Integer.Sum {
     public mutating func add(_ one: Integer, _ other: Integer) {
@@ -23,32 +23,26 @@ extension Integer.Sum {
             let value = value
             return value.isZero ? 0 : value.isNegative ? -1 : 1
         }
-        if words[capacity - 1] >> 31 != 0 { return -1 }
-        for index in 0..<capacity where words[index] != 0 { return 1 }
+        if limbs[capacity - 1] >> 63 != 0 { return -1 }
+        for index in 0..<capacity where limbs[index] != 0 { return 1 }
         return 0
     }
 
     public var value: Integer {
-        let isNegative = words[capacity - 1] >> 31 != 0
-        var magnitude = words
+        let isNegative = limbs[capacity - 1] >> 63 != 0
+        var magnitude = limbs
         if isNegative {
-            var carry: UInt64 = 1
+            var carry = true
             for index in 0..<capacity {
-                let sum = UInt64(~magnitude[index]) + carry
-                magnitude[index] = UInt32(truncatingIfNeeded: sum)
-                carry = sum >> 32
+                (magnitude[index], carry) = (~magnitude[index]).addingReportingOverflow(carry ? 1 : 0)
             }
         }
         var count = capacity
         while count > 0, magnitude[count - 1] == 0 { count -= 1 }
-        let natural: Integer.Natural
-        if count <= 4 {
-            var small: UInt128 = 0
-            for index in 0..<4 { small |= UInt128(magnitude[index]) << (index * 32) }
-            natural = Integer.Natural(small)
-        } else {
-            natural = Integer.Natural(words: (0..<count).map { magnitude[$0] })
-        }
+        let natural =
+            count <= 2
+            ? Integer.Natural(UInt128(magnitude[1]) << 64 | UInt128(magnitude[0]))
+            : Integer.Natural(words: (0..<2 * count).map { UInt32(truncatingIfNeeded: magnitude[$0 / 2] >> ($0 % 2 * 32)) })
         let sum = Integer(magnitude: natural, negative: isNegative)
         return spilled.isZero ? sum : sum + spilled
     }
@@ -57,42 +51,38 @@ extension Integer.Sum {
         let (left, right) = (one.magnitude, other.magnitude)
         let (m, n) = (left.count, right.count)
         guard m > 0, n > 0 else { return }
-        guard m + n < capacity - 1 else {
+        guard m + n < 2 * capacity - 1 else {
             let product = Integer(magnitude: left * right, negative: isSubtracted)
             spilled += product
             return
         }
-        for i in 0..<m {
-            let factor = UInt64(left.word(at: i))
+        let width = (n + 1) / 2
+        for i in 0..<(m + 1) / 2 {
+            let factor = left.limb(at: i)
             var carry: UInt64 = 0
-            var borrow: UInt64 = 0
             var position = i
-            for j in 0..<n {
-                let product = factor * UInt64(right.word(at: j)) + carry
-                carry = product >> 32
-                let part = product & 0xFFFF_FFFF
+            for j in 0..<width {
+                var (high, low) = factor.multipliedFullWidth(by: right.limb(at: j))
+                var overflow: Bool
+                (low, overflow) = low.addingReportingOverflow(carry)
+                if overflow { high &+= 1 }
                 if isSubtracted {
-                    let difference = UInt64(words[position]) &- part &- borrow
-                    words[position] = UInt32(truncatingIfNeeded: difference)
-                    borrow = difference >> 63
+                    (limbs[position], overflow) = limbs[position].subtractingReportingOverflow(low)
                 } else {
-                    let sum = UInt64(words[position]) + part + borrow
-                    words[position] = UInt32(truncatingIfNeeded: sum)
-                    borrow = sum >> 32
+                    (limbs[position], overflow) = limbs[position].addingReportingOverflow(low)
                 }
+                if overflow { high &+= 1 }
+                carry = high
                 position += 1
             }
-            var rest = carry + borrow
-            while rest != 0, position < capacity {
+            while carry != 0, position < capacity {
+                var overflow: Bool
                 if isSubtracted {
-                    let difference = UInt64(words[position]) &- rest
-                    words[position] = UInt32(truncatingIfNeeded: difference)
-                    rest = difference >> 63
+                    (limbs[position], overflow) = limbs[position].subtractingReportingOverflow(carry)
                 } else {
-                    let sum = UInt64(words[position]) + rest
-                    words[position] = UInt32(truncatingIfNeeded: sum)
-                    rest = sum >> 32
+                    (limbs[position], overflow) = limbs[position].addingReportingOverflow(carry)
                 }
+                carry = overflow ? 1 : 0
                 position += 1
             }
         }

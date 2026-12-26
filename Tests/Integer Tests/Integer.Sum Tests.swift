@@ -59,4 +59,23 @@ import Testing
         #expect((base + unit + unit >> 1).approximation == lower.nextUp.nextUp)
         #expect((-(base + unit >> 1 + .one)).approximation == -lower.nextUp)
     }
+
+    @Test
+    func `sums of the largest numbers of every width carry and borrow through all of their words`() {
+        for first in 1...24 {
+            for second in 1...24 {
+                let one = (Integer(1) << (32 * first)) - .one
+                let other = (Integer(1) << (32 * second)) - .one
+                var sum = Integer.Sum()
+                sum.add(one, other)
+                sum.add(one, other)
+                #expect(sum.value == one * other * Integer(2))
+                sum.subtract(one, other)
+                sum.subtract(one, other)
+                sum.subtract(one, other)
+                #expect(sum.value == -(one * other))
+                #expect(sum.sign == -1)
+            }
+        }
+    }
 }
