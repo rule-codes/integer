@@ -57,24 +57,19 @@ extension Integer.Sum {
             return
         }
         let width = (n + 1) / 2
+        var factors = InlineArray<24, UInt64>(repeating: 0)
+        for index in 0..<width { factors[index] = right.limb(at: index) }
         for i in 0..<(m + 1) / 2 {
-            let factor = left.limb(at: i)
+            let factor = UInt128(left.limb(at: i))
             var carry: UInt64 = 0
-            var position = i
             for j in 0..<width {
-                var (high, low) = factor.multipliedFullWidth(by: right.limb(at: j))
-                var overflow: Bool
-                (low, overflow) = low.addingReportingOverflow(carry)
-                if overflow { high &+= 1 }
-                if isSubtracted {
-                    (limbs[position], overflow) = limbs[position].subtractingReportingOverflow(low)
-                } else {
-                    (limbs[position], overflow) = limbs[position].addingReportingOverflow(low)
-                }
-                if overflow { high &+= 1 }
-                carry = high
-                position += 1
+                let product = factor &* UInt128(factors[j]) &+ UInt128(carry)
+                let limb = UInt128(limbs[i &+ j])
+                let sum = isSubtracted ? limb &- UInt128(UInt64(truncatingIfNeeded: product)) : limb &+ UInt128(UInt64(truncatingIfNeeded: product))
+                limbs[i &+ j] = UInt64(truncatingIfNeeded: sum)
+                carry = UInt64(truncatingIfNeeded: product >> 64) &+ (UInt64(truncatingIfNeeded: sum >> 64) & 1)
             }
+            var position = i + width
             while carry != 0, position < capacity {
                 var overflow: Bool
                 if isSubtracted {
