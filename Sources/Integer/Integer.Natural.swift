@@ -12,7 +12,7 @@ extension Integer {
             self.init(small: value, large: [])
         }
 
-        @usableFromInline internal init(words: [UInt32]) {
+        @usableFromInline internal init(words: consuming [UInt32]) {
             var count = words.count
             while count > 0, words[count - 1] == 0 { count -= 1 }
             if count <= 4 {
@@ -22,9 +22,8 @@ extension Integer {
                 }
                 self.init(value)
             } else {
-                var large = words
-                large.removeLast(large.count - count)
-                self.init(small: 0, large: large)
+                words.removeLast(words.count - count)
+                self.init(small: 0, large: words)
             }
         }
     }
@@ -105,19 +104,51 @@ extension Integer.Natural {
             }
             return Self(words: words)
         }
-        let (m, n) = (lhs.count, rhs.count)
-        var words = [UInt32](repeating: 0, count: m + n)
-        for i in 0..<m {
-            let factor = UInt64(lhs.word(at: i))
-            var carry: UInt64 = 0
-            for j in 0..<n {
-                let product = factor * UInt64(rhs.word(at: j)) + UInt64(words[i + j]) + carry
-                words[i + j] = UInt32(truncatingIfNeeded: product)
-                carry = product >> 32
+        return Self(words: product(of: lhs, and: rhs))
+    }
+
+    private static func product(of lhs: Self, and rhs: Self) -> [UInt32] {
+        let (m, n) = ((lhs.count + 1) / 2, (rhs.count + 1) / 2)
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 2 * (m + n)) { buffer in
+            let limbs = unsafe UnsafeMutableBufferPointer(rebasing: buffer[..<(m + n)])
+            let result = unsafe UnsafeMutableBufferPointer(rebasing: buffer[(m + n)...])
+            unsafe lhs.copyLimbs(into: UnsafeMutableBufferPointer(rebasing: limbs[..<m]))
+            unsafe rhs.copyLimbs(into: UnsafeMutableBufferPointer(rebasing: limbs[m...]))
+            unsafe result.initialize(repeating: 0)
+            for i in 0..<m {
+                let factor = unsafe UInt128(limbs[i])
+                var carry: UInt64 = 0
+                for j in 0..<n {
+                    let sum = unsafe factor &* UInt128(limbs[m &+ j]) &+ UInt128(result[i &+ j]) &+ UInt128(carry)
+                    unsafe result[i &+ j] = UInt64(truncatingIfNeeded: sum)
+                    carry = UInt64(truncatingIfNeeded: sum >> 64)
+                }
+                unsafe result[i + n] = carry
             }
-            words[i + n] = UInt32(carry)
+            return unsafe [UInt32](unsafeUninitializedCapacity: 2 * (m + n)) { words, count in
+                for index in 0..<(m + n) {
+                    let limb = unsafe result[index]
+                    unsafe words.initializeElement(at: 2 * index, to: UInt32(truncatingIfNeeded: limb))
+                    unsafe words.initializeElement(at: 2 * index + 1, to: UInt32(truncatingIfNeeded: limb >> 32))
+                }
+                count = 2 * (m + n)
+            }
         }
-        return Self(words: words)
+    }
+
+    private func copyLimbs(into limbs: UnsafeMutableBufferPointer<UInt64>) {
+        guard !large.isEmpty else {
+            for index in 0..<limbs.count {
+                unsafe limbs.initializeElement(at: index, to: UInt64(truncatingIfNeeded: small >> (index * 64)))
+            }
+            return
+        }
+        let words = large.span
+        let whole = words.count / 2
+        for index in 0..<whole {
+            unsafe limbs.initializeElement(at: index, to: UInt64(words[2 * index + 1]) << 32 | UInt64(words[2 * index]))
+        }
+        if words.count % 2 != 0 { unsafe limbs.initializeElement(at: whole, to: UInt64(words[2 * whole])) }
     }
 
     public static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
