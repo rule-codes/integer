@@ -85,13 +85,13 @@ import Testing
         #expect(!Integer(sign: .minus, magnitude: .zero).isNegative)
     }
 
-    @Test func `signed text in every radix gives the value back`() {
+    @Test func `signed text in every radix gives the value back`() throws {
         for radix in 2...36 {
             for a in Self.machines {
                 #expect(Integer(a).description(radix: radix) == String(a, radix: radix))
             }
             for x in Self.integers {
-                #expect(Integer(x.description(radix: radix), radix: radix) == x)
+                #expect(Integer(try #require(x.description(radix: radix)), radix: radix) == x)
             }
         }
         #expect(Integer("-FF", radix: 16) == -255)

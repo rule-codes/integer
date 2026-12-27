@@ -66,5 +66,7 @@ extension `Integer.Primality Tests` {
         #expect(Integer.Natural(9).primality(bases: []) == .probable)
         #expect(Integer.Natural(9).primality(bases: [11]) == .rejected)
         #expect(Integer.Natural(8).primality(bases: []) == .rejected)
+        #expect(Integer.Natural(5).primality(bases: []) == .probable)
+        for value: Integer.Natural in [2, 3] { #expect(value.primality(bases: []) == .prime) }
     }
 }

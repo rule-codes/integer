@@ -202,7 +202,7 @@ struct Samples {
         #expect(Integer.Natural.zero.bytes(count: -1) == nil)
     }
 
-    @Test func `text in every radix gives the value back`() {
+    @Test func `text in every radix gives the value back`() throws {
         for radix in 2...36 {
             for value in Samples.machines {
                 let text = String(value, radix: radix)
@@ -210,7 +210,7 @@ struct Samples {
                 #expect(Integer.Natural(text.uppercased(), radix: radix) == Integer.Natural(value))
             }
             for value in Samples.naturals {
-                #expect(Integer.Natural(value.description(radix: radix), radix: radix) == value)
+                #expect(Integer.Natural(try #require(value.description(radix: radix)), radix: radix) == value)
             }
             let power = (0..<150).reduce(Integer.Natural.one) { result, _ in result * Integer.Natural(UInt(radix)) }
             #expect(power.description(radix: radix) == "1" + String(repeating: "0", count: 150))
@@ -239,8 +239,8 @@ struct Samples {
         #expect((below * below).large.isEmpty)
         let long = Integer.Natural(UInt128.max)
         #expect(!(long * long).large.isEmpty)
-        #expect(long * long == (long << 128).reduced(by: long))
-        #expect(long * long * long == (long * long << 128).reduced(by: long * long))
+        #expect(long * long == (long << 128).distance(to: long))
+        #expect(long * long * long == (long * long << 128).distance(to: long * long))
     }
 
     static let wide: [Integer.Natural] = {
@@ -291,5 +291,57 @@ struct Samples {
                 expected = try (expected * base).quotientAndRemainder(dividingBy: modulus).remainder
             }
         }
+    }
+
+    @Test(arguments: [-1, 0, 1, 37, .max, .min] as [Int])
+    func `a radix without digits gives no text and reads none`(radix: Int) {
+        for value: Integer.Natural in [0, 7, Integer.Natural.one << 200] {
+            #expect(value.description(radix: radix) == nil)
+            #expect(Integer(value).description(radix: radix) == nil)
+        }
+        #expect(Integer.Natural("0", radix: radix) == nil)
+        #expect(Integer("-0", radix: radix) == nil)
+        #expect(Integer.Natural(1).description(radix: UInt128.max) == nil)
+    }
+
+    @Test func `a count of bytes past the machine's integers gives no bytes`() {
+        #expect(Integer.Natural(7).bytes(count: UInt64.max) == nil)
+        #expect(Integer.Natural(7).bytes(count: UInt128.max) == nil)
+    }
+
+    @Test func `an integer wider than 128 bits converts both ways where it fits`() {
+        let top = Integer.Natural.one << 255
+        let largest = top + (top.distance(to: 1))
+        for (value, wide) in [
+            (largest, Wide.max), (top, Wide(high: 1 << 127, low: 0)), (Integer.Natural.one << 128, Wide(high: 1, low: 0)),
+            (5, 5), (0, 0),
+        ] {
+            #expect(Integer.Natural(wide) == value)
+            #expect(value.exactly(Wide.self) == wide)
+            #expect(Integer(wide) == Integer(value))
+        }
+        #expect((largest + 1).exactly(Wide.self) == nil)
+        #expect((largest + 1).clamped(Wide.self) == .max)
+    }
+
+    @Test func `a sum and a difference of the largest words carry through all of them`() throws {
+        for count in 5...9 {
+            let largest = Integer.Natural(words: [UInt32](repeating: .max, count: count))
+            let power = Integer.Natural.one << (32 * count)
+            #expect(try (power << 1) - 2 == largest + largest)
+            #expect(try power - largest == 1)
+            #expect(try power - 1 == largest)
+            #expect(try (largest * largest).quotientAndRemainder(dividingBy: largest).quotient == largest)
+            #expect(try (power << (32 * count)) - (power << 1) + 1 == largest * largest)
+        }
+    }
+
+    @Test func `the greatest common divisor of numbers with the longest row of small quotients is one`() {
+        var (one, other): (Integer.Natural, Integer.Natural) = (1, 1)
+        for _ in 0..<3_000 { (one, other) = (other, one + other) }
+        #expect(Integer.Natural.gcd(one, other) == 1)
+        let factor = Integer.Natural(words: [UInt32](repeating: .max, count: 7))
+        #expect(Integer.Natural.gcd(one * factor, other * factor) == factor)
+        #expect(Integer.Natural.gcd(factor << 64, factor) == factor)
     }
 }

@@ -1,0 +1,310 @@
+[
+  {
+    "place": "Sources/Integer/Integer.Natural.swift subscript index",
+    "digest": "2bcd3eb59b4a5d0f-8a2d24e68609a465",
+    "claim": "safe",
+    "reason": "The getter reads only after UInt(bitPattern: index) < UInt(bitPattern: count): a negative index becomes larger than any count, so the index lies in 0..<count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift subscript index",
+    "digest": "f3f3960a6c6133e0-8a2d24e68609a465",
+    "claim": "safe",
+    "reason": "Each caller writes below the count of its own array: divide(by:) goes over its indices; longDivided writes quotient at an index of quotient; init(bigEndian:) makes bytes.count / 4 + 1 words and writes at most at bytes.count / 4; bits(_:using:) writes the last word after its test that words is not empty.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift divide arithmetic",
+    "digest": "1da4ed343e93160e-1793e5adc2cf4a64",
+    "claim": "safe",
+    "reason": "The divisor is never 0: divided(by:) passes a word it reaches only after guard divisor.small != 0, and text(radix:) passes a power of a radix that checked(_:) holds in 2...36, or the literal 10.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift product unseen",
+    "digest": "84004fe50d228243-383d1fd2100e6c28",
+    "claim": "safe",
+    "reason": "The capacity m + 2n is not negative: m and n are half of count, which is 0 or more, and the two arrays they measure are in memory, so the sum does not wrap.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift product unseen",
+    "digest": "1ebda407fd8c43fb-383d1fd2100e6c28",
+    "claim": "safe",
+    "reason": "The capacity 2(m + n) is not negative, as m and n are half of count. The closure writes the two words of every k in 0..<m + n and then sets count to that same number.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift product index",
+    "digest": "fe64d84e639a94b5-383d1fd2100e6c28",
+    "claim": "safe",
+    "reason": "k is below m + n by the range of the loop, so 2k is below 2(m + n), the capacity the closure was given.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift product index",
+    "digest": "5ff25932d252ad0b-383d1fd2100e6c28",
+    "claim": "safe",
+    "reason": "k is below m + n by the range of the loop, so 2k + 1 is below 2(m + n), the capacity the closure was given.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift longDivided arithmetic",
+    "digest": "1407ca8c8bb37ef5-0b477f3acff40a7c",
+    "claim": "safe",
+    "reason": "first is the top word of the divisor, shifted left by its own count of leading zero bits, so its highest bit is set. The top word is not 0: divided(by:) hands over divisor.large, from which init(words:) took the zeros at the end, or the words of a divisor.small that is not 0, cut at its count; each public caller tests the divisor for zero, or makes it from a number above zero.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift subtract arithmetic",
+    "digest": "ff6368de3fdfe88c-1529af2294c72866",
+    "claim": "safe",
+    "reason": "offset is an index of quotient and index one of the divisor in longDivided(by:): both are positions in arrays that are in memory, so their sum is far below the largest Int.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift subtract index",
+    "digest": "bbe00e72f3eda8d8-1529af2294c72866",
+    "claim": "safe",
+    "reason": "longDivided(by:) makes rest one word longer than the dividend and scaled one longer than the divisor. offset is at most the difference of the two lengths, an index of quotient, so offset + index is at most the last index of rest.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift add arithmetic",
+    "digest": "11e7a43630f2ddaa-1529af2294c72866",
+    "claim": "safe",
+    "reason": "offset is an index of quotient and index one of the divisor in longDivided(by:): both are positions in arrays that are in memory, so their sum is far below the largest Int.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift add index",
+    "digest": "d14f607811f6647d-1529af2294c72866",
+    "claim": "safe",
+    "reason": "longDivided(by:) makes rest one word longer than the dividend and scaled one longer than the divisor. offset is at most the difference of the two lengths, an index of quotient, so offset + index is at most the last index of rest.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift shiftedLeft unseen",
+    "digest": "61026d179da09f43-1529af2294c72866",
+    "claim": "safe",
+    "reason": "repeatElement asks only for a count of 0 or more, and max(0, zeros) gives one.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift product unseen",
+    "digest": "9be4ae73fa9fcd5f-1529af2294c72866",
+    "claim": "safe",
+    "reason": "The high word of one * other is below the modulus, so the quotient fits: raised(to:modulo:) hands over only remainders of a division by that modulus, and the modulus is not 0, which power(_:modulo:) tests and primality(bases:) knows, since its value is above 3.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift subscript index",
+    "digest": "7b75d00dddd96e17-268b67e2e19a5ca6",
+    "claim": "safe",
+    "reason": "product(of:and:) gives the buffer m + 2n limbs and reads at j below n, at n + i + j with i below m and j below n, and at n + k with k below m + n: each is below m + 2n.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift subscript index",
+    "digest": "ed601bafe406b127-268b67e2e19a5ca6",
+    "claim": "safe",
+    "reason": "product(of:and:) gives the buffer m + 2n limbs and writes at j and n + j with j below n, at n + i + j with i below m, and at 2n + i with i below m: each is below m + 2n.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift words index",
+    "digest": "82a993057a7d2fc2-0352475564608213",
+    "claim": "safe",
+    "reason": "A word of 64 bits holds two of large, and count is the length in 64 bit words, rounded up. The top word of large is not 0, as init(words:) took those zeros away, so count is at least large.count / 2, the bound of the loop.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift words index",
+    "digest": "8212fea807618bad-0352475564608213",
+    "claim": "safe",
+    "reason": "index is below large.count / 2 by the range of the loop, so 2 * index is below large.count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift words index",
+    "digest": "bc15c45609967e54-0352475564608213",
+    "claim": "safe",
+    "reason": "index is below large.count / 2 by the range of the loop, so 2 * index + 1 is below large.count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift words index",
+    "digest": "9a1c5db39242240f-0352475564608213",
+    "claim": "safe",
+    "reason": "The line runs only for an odd large.count. The top word of large is not 0, as init(words:) took those zeros away, so the length reaches into the 64 bit word with the index large.count / 2, and count holds it.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift init unseen",
+    "digest": "3133177ff668e0e1-8226d703122ddd70",
+    "claim": "safe",
+    "reason": "index goes over all but the last of bytes.count / 4 + 1 words, so (index + 1) * 4 is at most bytes.count: the offset is 0 or more and the four bytes from it end inside the span. The load needs no alignment.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift init index",
+    "digest": "ec09ebac0bb7471e-8226d703122ddd70",
+    "claim": "safe",
+    "reason": "index is one of the first bytes.count % 4 of the indices of bytes itself.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift filled unseen",
+    "digest": "7dfb2f6a0e6d6c07-2fdf56d7531310d6",
+    "claim": "safe",
+    "reason": "count is 0 or more: bytes passes size, and bytes(count:) a count that is at least size. The closure writes every byte from count down to 0 and then sets initialized to count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift filled unseen",
+    "digest": "8848db688c4e4316-2fdf56d7531310d6",
+    "claim": "safe",
+    "reason": "The loop stores only where end >= 4 and first lowers end by 4, from count: the offset is 0 or more, and its four bytes end at or below count, the size of the buffer. storeBytes needs no alignment for an integer.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift filled index",
+    "digest": "7a7acfd4b17397a9-2fdf56d7531310d6",
+    "claim": "safe",
+    "reason": "end starts at count, the size of the buffer, is only lowered, and is above 0 before this line lowers it by 1: it lies in 0..<count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift description arithmetic",
+    "digest": "bcd0dfb21bba9cb3-5324953fd75f2a12",
+    "claim": "safe",
+    "reason": "text(radix:) passes the trailing zeros of a radix with one bit set. checked(_:) holds the radix in 2...36 and the other caller passes 10, so that number is 1 to 5, never 0.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift description unseen",
+    "digest": "3d4862dcf7ff8aca-5324953fd75f2a12",
+    "claim": "safe",
+    "reason": "count is the length, which is above 0, in digits: 0 or more. The closure writes an ASCII byte at every position from count - 1 down to 0 and returns count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift description index",
+    "digest": "aa404a01cd76fb5b-5324953fd75f2a12",
+    "claim": "safe",
+    "reason": "position goes from count - 1 down to 0 by the stride of the loop, and count is the capacity the closure was given.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Sum.swift value index",
+    "digest": "cef2a14d797f887a-a33884a208fd865e",
+    "claim": "safe",
+    "reason": "count is 2 * index + 2 for an index of magnitude itself, so $0 is below it and $0 / 2 is at most that index.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Sum.swift accumulate index",
+    "digest": "f1f8175ab25741b7-31861d726260e38e",
+    "claim": "safe",
+    "reason": "guard m &+ n <= 46 lets through at most 46 words, so i + j is at most (m + 1) / 2 + (n + 1) / 2 - 2, which is at most 22, below the 24 limbs.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Sum.swift accumulate index",
+    "digest": "56522c717a9da285-31861d726260e38e",
+    "claim": "safe",
+    "reason": "guard m &+ n <= 46 lets through at most 46 words, so i + j is at most (m + 1) / 2 + (n + 1) / 2 - 2, which is at most 22, below the 24 limbs.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Sum.swift accumulate index",
+    "digest": "a07483875670f87c-31861d726260e38e",
+    "claim": "safe",
+    "reason": "The loop runs only while position < limbs.count, and position starts at i + width, two numbers that are 0 or more, and only grows.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Sum.swift accumulate index",
+    "digest": "1f2fba00009a8643-31861d726260e38e",
+    "claim": "safe",
+    "reason": "The loop runs only while position < limbs.count, and position starts at i + width, two numbers that are 0 or more, and only grows.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.swift word index",
+    "digest": "50b0f457f2342850-06dfe929a2ff7e19",
+    "claim": "safe",
+    "reason": "A StaticBigInt gives a word for every index of 0 or more, and init(integerLiteral:) passes only indices from 0..<count.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.swift gcd arithmetic",
+    "digest": "86e00571ae7e006f-ccab2cb69782b2d3",
+    "claim": "safe",
+    "reason": "The loop runs only while right != 0, and a magnitude has no smallest negative number whose division by -1 could overflow.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.quotient condition",
+    "digest": "394b4e124159535d",
+    "claim": "unnoticeable",
+    "reason": "Only the speed changes. quotient(_:_:) then gives nil for every divisor but 0, so gcd makes no short step and takes the plain division of Euclid each time, which ends at the same divisor.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.leading result",
+    "digest": "5cc30ec4136cfa72",
+    "claim": "unnoticeable",
+    "reason": "Only the speed changes. With leading words of 0 the first short step finds a divisor of 0 and stops, so gcd takes the plain division of Euclid each time, which ends at the same divisor.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.init comparison",
+    "digest": "f85d98e551313200",
+    "claim": "unnoticeable",
+    "reason": "Only the memory used on the way changes. A value whose words fill exactly 128 bits is then collected in an array, and init(words:) takes it back to the same small value.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.init comparison",
+    "digest": "97db829be5d40ab3",
+    "claim": "unnoticeable",
+    "reason": "Only the speed changes. Sixteen bytes are then read by words of 32 bits, and init(words:) gives the same value of at most 128 bits.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.lowered comparison",
+    "digest": "d7552015144d4210",
+    "claim": "unnoticeable",
+    "reason": "The result is the same. For a count equal to the length no bit is left: bits(from:) reads only past the highest bit, so the value is zero, as the guard returns.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.text condition",
+    "digest": "686e235c60d2ff17",
+    "claim": "unnoticeable",
+    "reason": "Only the speed changes. The divisor is then the radix itself, with one digit a part, and the parts joined are the same digits.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.init condition",
+    "digest": "826f2cf6570bacc9",
+    "claim": "unnoticeable",
+    "reason": "Only the speed changes. The digits read so far then go into value one at a time in place of many together: value * scale + part is the same number.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Natural.swift Integer.Natural.root comparison",
+    "digest": "e9f93ffccf85d059",
+    "claim": "unnoticeable",
+    "reason": "The result is the same. For a degree equal to the length the value is from 2^(degree - 1) up to below 2^degree, so the loop comes from 2 down to the root 1, with the rest value - 1, as the guard returns.",
+    "writer": 9721
+  },
+  {
+    "place": "Sources/Integer/Integer.Sum.swift Integer.Sum.accumulate comparison",
+    "digest": "9d53798295926ccd",
+    "claim": "unnoticeable",
+    "reason": "The result is the same. A product of 46 words is then added to spilled in place of the limbs, and value and sign read the two together.",
+    "writer": 9721
+  }
+]

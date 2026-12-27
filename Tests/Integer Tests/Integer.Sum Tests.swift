@@ -78,4 +78,21 @@ import Testing
             }
         }
     }
+
+    @Test
+    func `a product too long for the sum's own words cancels against shorter ones`() {
+        let long = Integer(1) << 736
+        var sum = Integer.Sum()
+        sum.add(long, long)
+        #expect(sum.sign == 1)
+        let short = Integer(1) << 735
+        for _ in 0..<3 { sum.subtract(short, short) }
+        #expect(sum.sign == 1)
+        #expect(sum.value == short * short)
+        sum.subtract(short, short)
+        #expect(sum.sign == 0)
+        #expect(sum.value == .zero)
+        sum.subtract(.one, .one)
+        #expect(sum.sign == -1)
+    }
 }

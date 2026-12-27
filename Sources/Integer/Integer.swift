@@ -32,9 +32,10 @@ extension Integer {
         if lhs.isNegative == rhs.isNegative {
             return Self(magnitude: lhs.magnitude + rhs.magnitude, negative: lhs.isNegative)
         }
-        return lhs.magnitude >= rhs.magnitude
-            ? Self(magnitude: lhs.magnitude.reduced(by: rhs.magnitude), negative: lhs.isNegative)
-            : Self(magnitude: rhs.magnitude.reduced(by: lhs.magnitude), negative: rhs.isNegative)
+        return Self(
+            magnitude: lhs.magnitude.distance(to: rhs.magnitude),
+            negative: lhs.magnitude < rhs.magnitude ? rhs.isNegative : lhs.isNegative
+        )
     }
     public static func - (lhs: Self, rhs: Self) -> Self { lhs + (-rhs) }
     public static func * (lhs: Self, rhs: Self) -> Self {
@@ -79,34 +80,34 @@ extension Integer {
     ) -> (significand: Scalar, exponent: Int) {
         guard !magnitude.isZero else { return (0, 0) }
         let width = magnitude.length
-        let dropped = UInt64.bitWidth - Int(Scalar.significandBitCount) - 1
+        let dropped = UInt64.bitWidth &- Scalar.significandBitCount &- 1
         if dropped > 0 {
             let word = magnitude.leadingWord
-            let (kept, half) = (word >> dropped, UInt64(1) << (dropped - 1))
+            let (kept, half) = (word >> dropped, UInt64(1) << (dropped &- 1))
             let rest = word & (half &+ half &- 1)
-            let isAbove = rest > half || rest == half && magnitude.zeros.trailing < width - UInt64.bitWidth
+            let isAbove = rest > half || rest == half && magnitude.zeros.trailing < width &- UInt64.bitWidth
             let isUp = isAbove || rest == half && kept & 1 == 1
             let significand = Scalar(
                 sign: isNegative ? .minus : .plus,
-                exponent: Scalar.Exponent(-Int(Scalar.significandBitCount)),
-                significand: Scalar(isUp ? kept + 1 : kept)
+                exponent: Scalar.Exponent(clamping: 0 &- Scalar.significandBitCount),
+                significand: Scalar(isUp ? kept &+ 1 : kept)
             )
-            return (significand, width - 1)
+            return (significand, width &- 1)
         }
-        let precision = Scalar.significandBitCount + 1
+        let precision = Scalar.significandBitCount &+ 1
         let retained = min(width, precision)
-        let last = width - retained
+        let last = width &- retained
         var significand: Scalar = 0
         var weight: Scalar = 1
-        for index in (last..<width).reversed() {
+        for index in stride(from: width &- 1, through: last, by: -1) {
             if magnitude.bit(at: index) { significand += weight }
             weight /= 2
         }
-        if last > 0, magnitude.bit(at: last - 1) {
-            let sticky = magnitude.zeros.trailing < last - 1
+        if last > 0, magnitude.bit(at: last &- 1) {
+            let sticky = magnitude.zeros.trailing < last &- 1
             if sticky || magnitude.bit(at: last) { significand = significand.nextUp }
         }
-        return (isNegative ? -significand : significand, width - 1)
+        return (isNegative ? -significand : significand, width &- 1)
     }
 }
 
@@ -151,11 +152,13 @@ extension Integer: Swift::Comparable {
 }
 
 extension Integer: Swift::CustomStringConvertible {
-    public var description: String { description(radix: 10) }
+    public var description: String { signed(magnitude.description) }
 
-    public func description(radix: some Swift::BinaryInteger) -> String {
-        (isNegative ? "-" : "") + magnitude.description(radix: radix)
+    public func description(radix: some Swift::BinaryInteger) -> String? {
+        magnitude.description(radix: radix).map(signed)
     }
+
+    private func signed(_ digits: String) -> String { (isNegative ? "-" : "") + digits }
 }
 
 extension Integer {
@@ -167,14 +170,19 @@ extension Integer: Swift::ExpressibleByIntegerLiteral {
         let negative = value.signum() < 0
         let count = (value.bitWidth + UInt.bitWidth - 1) / UInt.bitWidth
         guard value.bitWidth <= 128 else {
-            self.init(pattern: Natural(words: (0..<count).map { negative ? ~value[$0] : value[$0] }), negative: negative)
+            let words = (0..<count).map { Self.word(at: $0, of: value, negative: negative) }
+            self.init(pattern: Natural(words: words), negative: negative)
             return
         }
         var bits: UInt128 = 0
         for index in 0..<count {
-            bits |= UInt128(negative ? ~value[index] : value[index]) << (index * UInt.bitWidth)
+            bits |= UInt128(Self.word(at: index, of: value, negative: negative)) << (index &* UInt.bitWidth)
         }
         self.init(pattern: Natural(bits), negative: negative)
+    }
+
+    private static func word(at index: Int, of value: Swift::StaticBigInt, negative: Bool) -> UInt {
+        value[index] ^ (negative ? .max : 0)
     }
 }
 
@@ -198,13 +206,13 @@ extension Integer {
     }
 
     public init?<Scalar: Swift::BinaryFloatingPoint>(towardZero value: Scalar) {
-        guard value.isFinite else { return nil }
+        guard value.isFinite, let exponent = Int(exactly: value.exponent) else { return nil }
         guard value.magnitude >= 1 else {
             self = .zero
             return
         }
         let digits = Natural(value.significandBitPattern) | Natural(1) << Scalar.significandBitCount
-        let magnitude = digits << (Int(value.exponent) - Scalar.significandBitCount)
+        let magnitude = digits << (exponent &- Scalar.significandBitCount)
         self.init(magnitude: magnitude, negative: value < 0)
     }
 }
@@ -214,7 +222,7 @@ extension Integer {
         self.init(magnitude: negative ? pattern + Natural(1) : pattern, negative: negative)
     }
 
-    @usableFromInline internal var pattern: Natural { isNegative ? magnitude.reduced(by: Natural(1)) : magnitude }
+    @usableFromInline internal var pattern: Natural { isNegative ? magnitude.distance(to: Natural(1)) : magnitude }
 
     public func bit(at index: some Swift::BinaryInteger) -> Bool {
         index >= 0 && pattern.bit(at: index) != isNegative
@@ -291,14 +299,14 @@ extension Integer {
         guard !exponent.isNegative else { throw .negativeExponent }
         let result = try magnitude.power(exponent.magnitude, modulo: modulus.magnitude)
         guard isNegative, exponent.isOdd, !result.isZero else { return Self(result) }
-        return Self(modulus.magnitude.reduced(by: result))
+        return Self(modulus.magnitude.distance(to: result))
     }
 }
 
 extension Integer {
     public func inverse(modulo modulus: Self) throws(Error) -> Self? {
         guard let inverse = try magnitude.inverse(modulo: modulus.magnitude) else { return nil }
-        return Self(isNegative && !inverse.isZero ? modulus.magnitude.reduced(by: inverse) : inverse)
+        return Self(isNegative && !inverse.isZero ? modulus.magnitude.distance(to: inverse) : inverse)
     }
 
     public func power(_ exponent: some Swift::BinaryInteger) throws(Error) -> Self {

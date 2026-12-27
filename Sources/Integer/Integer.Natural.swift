@@ -13,19 +13,30 @@ extension Integer {
         }
 
         @usableFromInline internal init(words: consuming [UInt32]) {
-            var count = words.count
-            while count > 0, words[count - 1] == 0 { count -= 1 }
-            if count <= 4 {
-                var value: UInt128 = 0
-                for index in (0..<count).reversed() {
-                    value = value << 32 | UInt128(words[index])
-                }
-                self.init(value)
+            while let last = words.last, last == 0 { words.removeLast() }
+            if words.count <= 4 {
+                self.init(words.reversed().reduce(0) { $0 << 32 | UInt128($1) })
             } else {
-                words.removeLast(words.count - count)
                 self.init(small: 0, large: words)
             }
         }
+    }
+}
+
+extension [UInt32] {
+    @inlinable internal subscript(word index: Int) -> UInt32 {
+        get { UInt(bitPattern: index) < UInt(bitPattern: count) ? self[index] : 0 }
+        set { self[index] = newValue }
+    }
+
+    fileprivate mutating func divide(by divisor: UInt64) -> UInt64 {
+        var remainder: UInt64 = 0
+        for index in indices.reversed() {
+            let result = (remainder << 32 | UInt64(self[word: index])).quotientAndRemainder(dividingBy: divisor)
+            self[word: index] = UInt32(truncatingIfNeeded: result.quotient)
+            remainder = result.remainder
+        }
+        return remainder
     }
 }
 
@@ -36,18 +47,18 @@ extension Integer.Natural {
 
     public var isZero: Bool { large.isEmpty && small == 0 }
 
-    public var isOdd: Bool { large.isEmpty ? small & 1 != 0 : large[0] & 1 != 0 }
+    public var isOdd: Bool { large.isEmpty ? small & 1 != 0 : large[word: 0] & 1 != 0 }
 
     internal var count: Int { large.isEmpty ? (128 - small.leadingZeroBitCount + 31) / 32 : large.count }
 
     @inlinable internal func word(at index: Int) -> UInt32 {
-        guard large.isEmpty else { return index < large.count ? large[index] : 0 }
-        return index < 4 ? UInt32(truncatingIfNeeded: small >> (index * 32)) : 0
+        guard large.isEmpty else { return large[word: index] }
+        return index < 4 ? UInt32(truncatingIfNeeded: small &>> (index &* 32)) : 0
     }
 
     internal func limb(at index: Int) -> UInt64 {
-        guard large.isEmpty else { return UInt64(word(at: 2 * index + 1)) << 32 | UInt64(word(at: 2 * index)) }
-        return index < 2 ? UInt64(truncatingIfNeeded: small >> (index * 64)) : 0
+        guard large.isEmpty else { return UInt64(large[word: 2 &* index &+ 1]) << 32 | UInt64(large[word: 2 &* index]) }
+        return index < 2 ? UInt64(truncatingIfNeeded: small &>> (index &* 64)) : 0
     }
 
     internal var words: [UInt32] {
@@ -60,31 +71,40 @@ extension Integer.Natural {
             let (sum, overflow) = lhs.small.addingReportingOverflow(rhs.small)
             if !overflow { return Self(sum) }
         }
+        return Self(words: sum(of: lhs, and: rhs))
+    }
+
+    private static func sum(of lhs: Self, and rhs: Self) -> [UInt32] {
         let width = max(lhs.count, rhs.count)
         var words: [UInt32] = []
-        words.reserveCapacity(width + 1)
-        var carry: UInt64 = 0
+        words.reserveCapacity(width &+ 1)
+        var sum: UInt64 = 0
         for index in 0..<width {
-            let sum = UInt64(lhs.word(at: index)) + UInt64(rhs.word(at: index)) + carry
+            sum = UInt64(lhs.word(at: index)) + UInt64(rhs.word(at: index)) + (sum >> 32)
             words.append(UInt32(truncatingIfNeeded: sum))
-            carry = sum >> 32
         }
-        if carry != 0 { words.append(UInt32(carry)) }
-        return Self(words: words)
+        if sum >> 32 != 0 { words.append(UInt32(truncatingIfNeeded: sum >> 32)) }
+        return words
     }
 
     public static func - (lhs: Self, rhs: Self) throws(Integer.Error) -> Self {
         guard lhs >= rhs else { throw .negativeDifference }
-        return lhs.reduced(by: rhs)
+        return lhs.distance(to: rhs)
     }
 
-    internal func reduced(by other: Self) -> Self {
-        precondition(self >= other)
-        if large.isEmpty { return Self(small - other.small) }
+    internal func distance(to other: Self) -> Self {
+        if large.isEmpty, other.large.isEmpty {
+            let (difference, isBelow) = small.subtractingReportingOverflow(other.small)
+            return Self(isBelow ? 0 &- difference : difference)
+        }
+        return self < other ? other.reduced(by: self) : reduced(by: other)
+    }
+
+    private func reduced(by lower: Self) -> Self {
         var words = large
         var borrow: UInt64 = 0
         for index in words.indices {
-            let right = UInt64(other.word(at: index)) + borrow
+            let right = UInt64(lower.word(at: index)) &+ borrow
             let left = UInt64(words[index])
             words[index] = UInt32(truncatingIfNeeded: left &- right)
             borrow = left < right ? 1 : 0
@@ -97,58 +117,42 @@ extension Integer.Natural {
         if lhs.large.isEmpty, rhs.large.isEmpty {
             let (high, low) = lhs.small.multipliedFullWidth(by: rhs.small)
             if high == 0 { return Self(low) }
-            var words = [UInt32](repeating: 0, count: 8)
-            for index in 0..<4 {
-                words[index] = UInt32(truncatingIfNeeded: low >> (index * 32))
-                words[index + 4] = UInt32(truncatingIfNeeded: high >> (index * 32))
-            }
-            return Self(words: words)
+            return Self(words: Self.halves(low: low, high: high))
         }
         return Self(words: product(of: lhs, and: rhs))
     }
 
-    private static func product(of lhs: Self, and rhs: Self) -> [UInt32] {
-        let (m, n) = ((lhs.count + 1) / 2, (rhs.count + 1) / 2)
-        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 2 * (m + n)) { buffer in
-            let limbs = unsafe UnsafeMutableBufferPointer(rebasing: buffer[..<(m + n)])
-            let result = unsafe UnsafeMutableBufferPointer(rebasing: buffer[(m + n)...])
-            unsafe lhs.copyLimbs(into: UnsafeMutableBufferPointer(rebasing: limbs[..<m]))
-            unsafe rhs.copyLimbs(into: UnsafeMutableBufferPointer(rebasing: limbs[m...]))
-            unsafe result.initialize(repeating: 0)
-            for i in 0..<m {
-                let factor = unsafe UInt128(limbs[i])
-                var carry: UInt64 = 0
-                for j in 0..<n {
-                    let sum = unsafe factor &* UInt128(limbs[m &+ j]) &+ UInt128(result[i &+ j]) &+ UInt128(carry)
-                    unsafe result[i &+ j] = UInt64(truncatingIfNeeded: sum)
-                    carry = UInt64(truncatingIfNeeded: sum >> 64)
-                }
-                unsafe result[i + n] = carry
-            }
-            return unsafe [UInt32](unsafeUninitializedCapacity: 2 * (m + n)) { words, count in
-                for index in 0..<(m + n) {
-                    let limb = unsafe result[index]
-                    unsafe words.initializeElement(at: 2 * index, to: UInt32(truncatingIfNeeded: limb))
-                    unsafe words.initializeElement(at: 2 * index + 1, to: UInt32(truncatingIfNeeded: limb >> 32))
-                }
-                count = 2 * (m + n)
-            }
-        }
+    private static func halves(low: UInt128, high: UInt128) -> [UInt32] {
+        (0..<8).map { UInt32(truncatingIfNeeded: ($0 < 4 ? low : high) &>> ($0 &* 32)) }
     }
 
-    private func copyLimbs(into limbs: UnsafeMutableBufferPointer<UInt64>) {
-        guard !large.isEmpty else {
-            for index in 0..<limbs.count {
-                unsafe limbs.initializeElement(at: index, to: UInt64(truncatingIfNeeded: small >> (index * 64)))
+    private static func product(of lhs: Self, and rhs: Self) -> [UInt32] {
+        let m = lhs.count / 2 + lhs.count % 2
+        let n = rhs.count / 2 + rhs.count % 2
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: m &+ 2 &* n) { buffer in
+            let limbs = unsafe Limbs(buffer: buffer)
+            for j in 0..<n { limbs[j] = rhs.limb(at: j) }
+            for j in 0..<n { limbs[n &+ j] = 0 }
+            for i in 0..<m {
+                let factor = UInt128(lhs.limb(at: i))
+                var carry: UInt64 = 0
+                for j in 0..<n {
+                    let position = n &+ i &+ j
+                    let sum = factor &* UInt128(limbs[j]) &+ UInt128(limbs[position]) &+ UInt128(carry)
+                    limbs[position] = UInt64(truncatingIfNeeded: sum)
+                    carry = UInt64(truncatingIfNeeded: sum >> 64)
+                }
+                limbs[2 &* n &+ i] = carry
             }
-            return
+            return unsafe [UInt32](unsafeUninitializedCapacity: 2 &* (m &+ n)) { words, count in
+                for k in 0..<m + n {
+                    let limb = limbs[n &+ k]
+                    unsafe words.initializeElement(at: 2 &* k, to: UInt32(truncatingIfNeeded: limb))
+                    unsafe words.initializeElement(at: 2 &* k &+ 1, to: UInt32(truncatingIfNeeded: limb >> 32))
+                }
+                count = 2 &* (m &+ n)
+            }
         }
-        let words = large.span
-        let whole = words.count / 2
-        for index in 0..<whole {
-            unsafe limbs.initializeElement(at: index, to: UInt64(words[2 * index + 1]) << 32 | UInt64(words[2 * index]))
-        }
-        if words.count % 2 != 0 { unsafe limbs.initializeElement(at: whole, to: UInt64(words[2 * whole])) }
     }
 
     public static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
@@ -165,100 +169,101 @@ extension Integer.Natural {
     }
 
     internal func divided(by divisor: Self) -> (quotient: Self, remainder: Self) {
-        precondition(!divisor.isZero)
         if self < divisor { return (Self(), self) }
+        guard divisor.small != 0 else { return longDivided(by: divisor.large) }
         if large.isEmpty {
             let result = small.quotientAndRemainder(dividingBy: divisor.small)
             return (Self(result.quotient), Self(result.remainder))
         }
-        let words = large
-        if divisor.large.isEmpty, divisor.small <= UInt128(UInt32.max) {
-            let divisor = UInt64(divisor.small)
-            var quotient = words
-            var remainder: UInt64 = 0
-            for index in words.indices.reversed() {
-                let dividend = (remainder << 32) | UInt64(words[index])
-                quotient[index] = UInt32(dividend / divisor)
-                remainder = dividend % divisor
-            }
-            return (Self(words: quotient), Self(UInt128(remainder)))
-        }
-        return longDivided(by: divisor.words)
+        guard let word = UInt32(exactly: divisor.small) else { return longDivided(by: divisor.words) }
+        var quotient = large
+        let remainder = quotient.divide(by: UInt64(word))
+        return (Self(words: quotient), Self(UInt128(remainder)))
     }
 
     private func longDivided(by divisor: [UInt32]) -> (quotient: Self, remainder: Self) {
         let length = divisor.count
-        let shift = divisor[length - 1].leadingZeroBitCount
-        let scaled = Self.shiftedLeft(divisor, by: shift, count: length)
-        var rest = Self.shiftedLeft(large, by: shift, count: large.count + 1)
-        var quotient = [UInt32](repeating: 0, count: large.count - length + 1)
+        let shift = divisor[word: length &- 1].leadingZeroBitCount
+        let scaled = Self.shiftedLeft(divisor, by: shift, after: 0)
+        var rest = Self.shiftedLeft(large, by: shift, after: 0)
+        var quotient = [UInt32](repeating: 0, count: max(0, large.count &- length &+ 1))
         let base: UInt64 = 1 << 32
-        let first = UInt64(scaled[length - 1])
-        let second = UInt64(scaled[length - 2])
+        let first = UInt64(scaled[word: length &- 1])
+        let second = UInt64(scaled[word: length &- 2])
         for offset in quotient.indices.reversed() {
-            let top = UInt64(rest[offset + length]) << 32 | UInt64(rest[offset + length - 1])
-            var digit = top / first
-            var left = top % first
-            while digit >= base || digit * second > left << 32 | UInt64(rest[offset + length - 2]) {
-                digit -= 1
-                left += first
+            let top = offset &+ length
+            let leading = UInt64(rest[word: top]) << 32 | UInt64(rest[word: top &- 1])
+            var (digit, left) = leading.quotientAndRemainder(dividingBy: first)
+            while digit >= base || digit &* second > left << 32 | UInt64(rest[word: top &- 2]) {
+                digit &-= 1
+                left &+= first
                 if left >= base { break }
             }
-            var carry: UInt64 = 0
-            var borrow: UInt64 = 0
-            for index in 0..<length {
-                let product = digit * UInt64(scaled[index]) + carry
-                carry = product >> 32
-                let difference = UInt64(rest[offset + index]) &- (product & (base - 1)) &- borrow
-                rest[offset + index] = UInt32(truncatingIfNeeded: difference)
-                borrow = difference >> 63
+            var row = rest.mutableSpan
+            if Self.subtract(digit, times: scaled.span, from: &row, at: offset) {
+                digit &-= 1
+                Self.add(scaled.span, to: &row, at: offset)
             }
-            let difference = UInt64(rest[offset + length]) &- carry &- borrow
-            rest[offset + length] = UInt32(truncatingIfNeeded: difference)
-            if difference >> 63 != 0 {
-                digit -= 1
-                var sum: UInt64 = 0
-                for index in 0..<length {
-                    sum += UInt64(rest[offset + index]) + UInt64(scaled[index])
-                    rest[offset + index] = UInt32(truncatingIfNeeded: sum)
-                    sum >>= 32
-                }
-                rest[offset + length] &+= UInt32(truncatingIfNeeded: sum)
-            }
-            quotient[offset] = UInt32(truncatingIfNeeded: digit)
+            quotient[word: offset] = UInt32(truncatingIfNeeded: digit)
         }
-        for index in 0..<length {
-            let pair = UInt64(rest[index + 1]) << 32 | UInt64(rest[index])
+        for index in rest.indices {
+            let pair = UInt64(rest[word: index &+ 1]) << 32 | UInt64(rest[index])
             rest[index] = UInt32(truncatingIfNeeded: pair >> shift)
         }
-        rest.removeLast(rest.count - length)
         return (Self(words: quotient), Self(words: rest))
     }
 
-    private static func shiftedLeft(_ words: [UInt32], by shift: Int, count: Int) -> [UInt32] {
-        var result = [UInt32](repeating: 0, count: count)
-        var carry: UInt32 = 0
-        for index in words.indices {
-            let wide = UInt64(words[index]) << shift
-            result[index] = UInt32(truncatingIfNeeded: wide) | carry
-            carry = UInt32(truncatingIfNeeded: wide >> 32)
+    private static func subtract(
+        _ digit: UInt64,
+        times divisor: Span<UInt32>,
+        from rest: inout MutableSpan<UInt32>,
+        at offset: Int
+    ) -> Bool {
+        var carry: UInt64 = 0
+        var borrow: UInt64 = 0
+        for index in divisor.indices {
+            let position = offset + index
+            let product = digit &* UInt64(divisor[index]) &+ carry
+            carry = product >> 32
+            let difference = UInt64(rest[position]) &- (product & 0xffff_ffff) &- borrow
+            rest[position] = UInt32(truncatingIfNeeded: difference)
+            borrow = difference >> 63
         }
-        if count > words.count { result[words.count] = carry }
+        return borrow != 0
+    }
+
+    private static func add(_ divisor: Span<UInt32>, to rest: inout MutableSpan<UInt32>, at offset: Int) {
+        var sum: UInt64 = 0
+        for index in divisor.indices {
+            let position = offset + index
+            sum = UInt64(rest[position]) + UInt64(divisor[index]) + (sum >> 32)
+            rest[position] = UInt32(truncatingIfNeeded: sum)
+        }
+    }
+
+    private static func shiftedLeft(_ words: [UInt32], by shift: Int, after zeros: Int) -> [UInt32] {
+        var result: [UInt32] = []
+        result.reserveCapacity(zeros &+ words.count &+ 1)
+        result.append(contentsOf: repeatElement(0, count: max(0, zeros)))
+        var wide: UInt64 = 0
+        for word in words {
+            wide = UInt64(word) << shift | wide >> 32
+            result.append(UInt32(truncatingIfNeeded: wide))
+        }
+        result.append(UInt32(truncatingIfNeeded: wide >> 32))
         return result
     }
 
     public static func gcd(_ lhs: Self, _ rhs: Self) -> Self {
         var (left, right) = lhs < rhs ? (rhs, lhs) : (lhs, rhs)
         while !right.large.isEmpty {
-            let shift = left.length - 62
+            let shift = left.length &- 62
             var (x, y) = (left.leading(from: shift), right.leading(from: shift))
             var (a, b, c, d): (Int64, Int64, Int64, Int64) = (1, 0, 0, 1)
-            while y + c != 0, y + d != 0 {
-                let quotient = (x + a) / (y + c)
-                guard quotient == (x + b) / (y + d) else { break }
-                (a, c) = (c, a - quotient * c)
-                (b, d) = (d, b - quotient * d)
-                (x, y) = (y, x - quotient * y)
+            while let quotient = Self.quotient(x &+ a, y &+ c), quotient == Self.quotient(x &+ b, y &+ d) {
+                (a, c) = (c, a &- quotient &* c)
+                (b, d) = (d, b &- quotient &* d)
+                (x, y) = (y, x &- quotient &* y)
             }
             if b == 0 {
                 (left, right) = (right, left.divided(by: right).remainder)
@@ -272,20 +277,24 @@ extension Integer.Natural {
         return Self(x)
     }
 
+    private static func quotient(_ dividend: Int64, _ divisor: Int64) -> Int64? {
+        let (quotient, overflow) = dividend.dividedReportingOverflow(by: divisor)
+        return overflow ? nil : quotient
+    }
+
     private func leading(from index: Int) -> Int64 {
         let low = UInt64(bits(from: index))
-        return Int64(bitPattern: UInt64(bits(from: index + 32)) << 32 | low)
+        return Int64(bitPattern: UInt64(bits(from: index &+ 32)) << 32 | low)
     }
 
     private static func combined(_ a: Int64, _ lhs: Self, _ b: Int64, _ rhs: Self) -> Self {
         var words = [UInt32](repeating: 0, count: max(lhs.count, rhs.count))
         var carry: Int128 = 0
         for index in words.indices {
-            let sum = Int128(a) * Int128(lhs.word(at: index)) + Int128(b) * Int128(rhs.word(at: index)) + carry
+            let sum = Int128(a) &* Int128(lhs.word(at: index)) &+ Int128(b) &* Int128(rhs.word(at: index)) &+ carry
             words[index] = UInt32(truncatingIfNeeded: sum)
             carry = sum >> 32
         }
-        precondition(carry == 0)
         return Self(words: words)
     }
 
@@ -296,12 +305,22 @@ extension Integer.Natural {
 
     public func power(_ exponent: Self, modulo modulus: Self) throws(Integer.Error) -> Self {
         guard !modulus.isZero else { throw .zeroDivisor }
+        return raised(to: exponent, modulo: modulus)
+    }
+
+    internal func raised(to exponent: Self, modulo modulus: Self) -> Self {
         let base = divided(by: modulus).remainder
-        if modulus.large.isEmpty, let modulus = UInt64(exactly: modulus.small) {
-            return Self(UInt128(Self.power(UInt64(truncatingIfNeeded: base.small), exponent, modulo: modulus)))
-        }
         var result = Self(1).divided(by: modulus).remainder
-        for index in (0..<exponent.length).reversed() {
+        if modulus.large.isEmpty, let modulus = UInt64(exactly: modulus.small) {
+            let base = UInt64(truncatingIfNeeded: base.small)
+            var result = UInt64(truncatingIfNeeded: result.small)
+            for index in stride(from: exponent.length &- 1, through: 0, by: -1) {
+                result = Self.product(of: result, and: result, modulo: modulus)
+                if exponent.bit(at: index) { result = Self.product(of: result, and: base, modulo: modulus) }
+            }
+            return Self(UInt128(result))
+        }
+        for index in stride(from: exponent.length &- 1, through: 0, by: -1) {
             result = (result * result).divided(by: modulus).remainder
             if exponent.bit(at: index) {
                 result = (result * base).divided(by: modulus).remainder
@@ -310,15 +329,8 @@ extension Integer.Natural {
         return result
     }
 
-    private static func power(_ base: UInt64, _ exponent: Self, modulo modulus: UInt64) -> UInt64 {
-        var result = 1 % modulus
-        for index in (0..<exponent.length).reversed() {
-            result = modulus.dividingFullWidth(result.multipliedFullWidth(by: result)).remainder
-            if exponent.bit(at: index) {
-                result = modulus.dividingFullWidth(result.multipliedFullWidth(by: base)).remainder
-            }
-        }
-        return result
+    private static func product(of one: UInt64, and other: UInt64, modulo modulus: UInt64) -> UInt64 {
+        modulus.dividingFullWidth(one.multipliedFullWidth(by: other)).remainder
     }
 
     public func root<Degree: Swift::BinaryInteger>(_ degree: Degree) -> Self? {
@@ -327,95 +339,120 @@ extension Integer.Natural {
     }
 }
 
+@safe private struct Limbs {
+    let buffer: UnsafeMutableBufferPointer<UInt64>
+}
+
+extension Limbs {
+    fileprivate subscript(index: Int) -> UInt64 {
+        get { unsafe buffer[index] }
+        nonmutating set { unsafe buffer[index] = newValue }
+    }
+}
+
 extension Integer.Natural {
     @inlinable public init<Word: Swift::FixedWidthInteger & Swift::UnsignedInteger>(words: some Swift::Sequence<Word>) {
-        var small: UInt128 = 0
-        var large: [UInt32] = []
-        var pending: UInt64 = 0
-        var filled = 0
-        var count = 0
-        let whole = Word.bitWidth % 32 == 0
-        if whole, words.underestimatedCount > UInt128.bitWidth / Word.bitWidth {
-            var parts: [UInt32] = []
-            parts.reserveCapacity(words.underestimatedCount * (Word.bitWidth / 32))
-            for word in words {
-                for offset in stride(from: 0, to: Word.bitWidth, by: 32) {
-                    parts.append(UInt32(truncatingIfNeeded: word >> offset))
-                }
+        var low: UInt128 = 0
+        var width = 0
+        var rest = words.makeIterator()
+        while let word = rest.next() {
+            guard width &+ Word.bitWidth <= UInt128.bitWidth else {
+                self.init(low, width: width, then: word, &rest, count: words.underestimatedCount)
+                return
             }
-            self = Self(words: parts)
-            return
+            low |= UInt128(truncatingIfNeeded: word) &<< UInt128(truncatingIfNeeded: width)
+            width &+= Word.bitWidth
         }
-        func append(_ part: UInt32) {
-            if count < 4 {
-                small |= UInt128(part) << (count * 32)
+        self.init(low)
+    }
+
+    @inlinable internal init<Word: Swift::FixedWidthInteger & Swift::UnsignedInteger>(
+        _ low: UInt128,
+        width: Int,
+        then first: Word,
+        _ rest: inout some Swift::IteratorProtocol<Word>,
+        count: Int
+    ) {
+        var parts: [UInt32] = []
+        parts.reserveCapacity((max(8, min(count, 1 << 32)) &* Word.bitWidth &+ 31) / 32)
+        for index in 0..<4 where index &* 32 &+ 32 <= width {
+            parts.append(UInt32(truncatingIfNeeded: low >> (index * 32)))
+        }
+        var filled = width % 32
+        var pending = UInt64(truncatingIfNeeded: low >> (width &- filled))
+        Self.append(first, to: &parts, &pending, &filled)
+        while let word = rest.next() { Self.append(word, to: &parts, &pending, &filled) }
+        if pending != 0 { parts.append(UInt32(truncatingIfNeeded: pending)) }
+        self.init(words: parts)
+    }
+
+    @inlinable internal static func append<Word: Swift::FixedWidthInteger & Swift::UnsignedInteger>(
+        _ word: Word,
+        to parts: inout [UInt32],
+        _ pending: inout UInt64,
+        _ filled: inout Int
+    ) {
+        for offset in stride(from: 0, to: Word.bitWidth, by: 32) {
+            let part = UInt32(truncatingIfNeeded: word >> offset)
+            if Word.bitWidth % 32 == 0 {
+                parts.append(part)
             } else {
-                if count == 4 {
-                    large.reserveCapacity(max(8, words.underestimatedCount * Word.bitWidth / 32 + 1))
-                    for index in 0..<4 { large.append(UInt32(truncatingIfNeeded: small >> (index * 32))) }
-                }
-                large.append(part)
-            }
-            count += 1
-        }
-        for word in words {
-            for offset in stride(from: 0, to: Word.bitWidth, by: 32) {
-                pending |= UInt64(UInt32(truncatingIfNeeded: word >> offset)) << filled
-                filled += min(32, Word.bitWidth - offset)
+                pending |= UInt64(part) << filled
+                filled &+= min(32, Word.bitWidth &- offset)
                 if filled >= 32 {
-                    append(UInt32(truncatingIfNeeded: pending))
+                    parts.append(UInt32(truncatingIfNeeded: pending))
                     pending >>= 32
-                    filled -= 32
+                    filled &-= 32
                 }
             }
         }
-        if pending != 0 { append(UInt32(pending)) }
-        self = large.isEmpty ? Self(small) : Self(words: large)
     }
 
     @inlinable public func words<Word: Swift::FixedWidthInteger & Swift::UnsignedInteger>(
         as type: Word.Type
     ) -> [Word] {
-        let count = (length + Word.bitWidth - 1) / Word.bitWidth
+        let count = max(0, (length &+ Word.bitWidth &- 1) / Word.bitWidth)
         if Word.bitWidth == 64, !large.isEmpty {
             var words = [Word](repeating: 0, count: count)
             for index in 0..<large.count / 2 {
                 words[index] =
-                    Word(truncatingIfNeeded: large[index * 2]) | Word(truncatingIfNeeded: large[index * 2 + 1]) << 32
+                    Word(truncatingIfNeeded: large[index &* 2]) | Word(truncatingIfNeeded: large[index &* 2 &+ 1]) << 32
             }
-            if large.count % 2 != 0 { words[words.endIndex - 1] = Word(truncatingIfNeeded: large[large.endIndex - 1]) }
+            if large.count % 2 != 0 { words[large.count / 2] = Word(truncatingIfNeeded: large[word: large.count &- 1]) }
             return words
         }
         return (0..<count).map { index in
             var word: Word = 0
             for offset in stride(from: 0, to: Word.bitWidth, by: 32) {
-                word |= Word(truncatingIfNeeded: bits(from: index * Word.bitWidth + offset)) << offset
+                word |= Word(truncatingIfNeeded: bits(from: index &* Word.bitWidth &+ offset)) << offset
             }
             return word
         }
     }
 
-    @usableFromInline internal func bits(from index: Int) -> UInt32 {
-        let pair = UInt64(word(at: index / 32 + 1)) << 32 | UInt64(word(at: index / 32))
-        return UInt32(truncatingIfNeeded: pair >> (index % 32))
+    @usableFromInline internal func bits(from index: Int) -> UInt32 { bits(at: index / 32, from: index % 32) }
+
+    private func bits(at index: Int, from shift: Int) -> UInt32 {
+        let pair = UInt64(word(at: index &+ 1)) << 32 | UInt64(word(at: index))
+        return UInt32(truncatingIfNeeded: pair >> shift)
     }
 
     public var length: Int {
         if large.isEmpty { return 128 - small.leadingZeroBitCount }
-        return large.suffix(1).reduce(large.count * 32) { $0 - $1.leadingZeroBitCount }
+        return large.count &* 32 &- large[word: large.count &- 1].leadingZeroBitCount
     }
 
     public var leadingWord: UInt64 {
         let width = length
-        if width >= UInt64.bitWidth { return UInt64(bits(from: width - 32)) << 32 | UInt64(bits(from: width - 64)) }
-        return isZero ? 0 : UInt64(truncatingIfNeeded: small) << (UInt64.bitWidth - width)
+        if width >= UInt64.bitWidth { return UInt64(bits(from: width &- 32)) << 32 | UInt64(bits(from: width &- 64)) }
+        return isZero ? 0 : UInt64(truncatingIfNeeded: small) << (UInt64.bitWidth &- width)
     }
 
     public var zeros: (leading: Int, trailing: Int) {
         guard !isZero else { return (0, 0) }
-        let leading = count * 32 - length
+        let leading = count &* 32 &- length
         guard let index = large.firstIndex(where: { $0 != 0 }) else { return (leading, small.trailingZeroBitCount) }
-        return (leading, index * 32 + large[index].trailingZeroBitCount)
+        return (leading, index &* 32 &+ large[word: index].trailingZeroBitCount)
     }
 
     public func bit(at index: some Swift::BinaryInteger) -> Bool {
@@ -427,37 +464,39 @@ extension Integer.Natural {
 extension Integer.Natural {
     @inlinable public init(bigEndian bytes: some Swift::BidirectionalCollection<UInt8>) {
         let contiguous = bytes.withContiguousStorageIfAvailable { buffer in
-            unsafe Self(bigEndian: buffer.span.bytes)
+            unsafe Self(bigEndian: buffer.span)
         }
         self = contiguous ?? Self(words: bytes.reversed() as ReversedCollection)
     }
 
-    @usableFromInline internal init(bigEndian bytes: RawSpan) {
-        let size = bytes.byteCount
-        guard size > UInt128.bitWidth / 8 else {
+    @usableFromInline internal init(bigEndian bytes: Span<UInt8>) {
+        guard bytes.count > UInt128.bitWidth / 8 else {
             var value: UInt128 = 0
-            for index in 0..<size {
-                value = value << 8 | UInt128(unsafe bytes.unsafeLoad(fromByteOffset: index, as: UInt8.self))
-            }
+            for index in bytes.indices { value = value << 8 | UInt128(bytes[index]) }
             self.init(value)
             return
         }
-        var words = [UInt32](repeating: 0, count: (size + 3) / 4)
-        for index in 0..<size / 4 {
-            let word = unsafe bytes.unsafeLoadUnaligned(fromByteOffset: size - (index + 1) * 4, as: UInt32.self)
-            words[index] = UInt32(bigEndian: word)
+        var words = [UInt32](repeating: 0, count: bytes.count / 4 + 1)
+        for index in words.indices.dropLast() {
+            let word = unsafe bytes.bytes.unsafeLoadUnaligned(
+                fromByteOffset: bytes.count &- (index &+ 1) &* 4,
+                as: UInt32.self
+            )
+            words[word: index] = UInt32(bigEndian: word)
         }
-        for index in 0..<size % 4 {
-            let byte = unsafe bytes.unsafeLoad(fromByteOffset: index, as: UInt8.self)
-            words[size / 4] = words[size / 4] << 8 | UInt32(byte)
+        for index in bytes.indices.prefix(bytes.count % 4) {
+            words[word: bytes.count / 4] = words[word: bytes.count / 4] << 8 | UInt32(bytes[index])
         }
         self.init(words: words)
     }
 
-    public var bytes: [UInt8] { filled((length + 7) / 8) }
+    public var bytes: [UInt8] { filled(size) }
+
+    private var size: Int { (length &+ 7) / 8 }
 
     public func bytes(count: some Swift::BinaryInteger) -> [UInt8]? {
-        (length + 7) / 8 <= count ? filled(Int(count)) : nil
+        guard let count = Int(exactly: count), size <= count else { return nil }
+        return filled(count)
     }
 
     private func filled(_ count: Int) -> [UInt8] {
@@ -466,12 +505,11 @@ extension Integer.Natural {
             var end = count
             var rest = small
             if !large.isEmpty {
-                let whole = min(count / 4, large.count)
-                for index in 0..<whole {
-                    end -= 4
-                    unsafe raw.storeBytes(of: large[index].bigEndian, toByteOffset: end, as: UInt32.self)
+                for word in large where end >= 4 {
+                    end &-= 4
+                    unsafe raw.storeBytes(of: word.bigEndian, toByteOffset: end, as: UInt32.self)
                 }
-                rest = UInt128(word(at: whole))
+                rest = UInt128(large[word: count / 4])
             }
             while end > 0 {
                 end -= 1
@@ -485,12 +523,12 @@ extension Integer.Natural {
 
 extension Integer.Natural {
     @inlinable public static func << <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
-        let count = Int(clamping: rhs.magnitude)
+        let count = UInt(clamping: rhs.magnitude)
         return rhs < 0 ? lhs.lowered(by: count) : lhs.raised(by: count)
     }
 
     @inlinable public static func >> <Count: Swift::BinaryInteger>(lhs: Self, rhs: Count) -> Self {
-        let count = Int(clamping: rhs.magnitude)
+        let count = UInt(clamping: rhs.magnitude)
         return rhs < 0 ? lhs.raised(by: count) : lhs.lowered(by: count)
     }
 
@@ -498,22 +536,23 @@ extension Integer.Natural {
 
     public static func >>= <Count: Swift::BinaryInteger>(lhs: inout Self, rhs: Count) { lhs = lhs >> rhs }
 
-    @usableFromInline internal func raised(by count: Int) -> Self {
+    @usableFromInline internal func raised(by count: UInt) -> Self {
         if isZero { return self }
         if large.isEmpty, count <= small.leadingZeroBitCount { return Self(small << count) }
-        let shifted = Self.shiftedLeft(words, by: count % 32, count: self.count + 1)
-        return Self(words: [UInt32](repeating: 0, count: count / 32) + shifted)
+        return Self(words: Self.shiftedLeft(words, by: Int(count % 32), after: Int(count / 32)))
     }
 
-    @usableFromInline internal func lowered(by count: Int) -> Self {
+    @usableFromInline internal func lowered(by count: UInt) -> Self {
         if large.isEmpty { return Self(small >> count) }
         guard count < length else { return Self() }
-        if length - count <= UInt128.bitWidth {
+        let whole = Int(count / 32)
+        let shift = Int(count % 32)
+        if length &- whole &* 32 &- shift <= UInt128.bitWidth {
             var value: UInt128 = 0
-            for part in 0..<4 { value |= UInt128(bits(from: count + part * 32)) << (part * 32) }
+            for part in 0..<4 { value |= UInt128(bits(from: (whole &+ part) &* 32 &+ shift)) << (part * 32) }
             return Self(value)
         }
-        return Self(words: (0..<(large.count - count / 32)).map { bits(from: count + $0 * 32) })
+        return Self(words: large.indices.dropFirst(whole).map { bits(at: $0, from: shift) })
     }
 
     public static func & (lhs: Self, rhs: Self) -> Self {
@@ -523,12 +562,14 @@ extension Integer.Natural {
 
     public static func | (lhs: Self, rhs: Self) -> Self {
         if lhs.large.isEmpty, rhs.large.isEmpty { return Self(lhs.small | rhs.small) }
-        return Self(words: (0..<max(lhs.count, rhs.count)).map { lhs.word(at: $0) | rhs.word(at: $0) })
+        let width = max(lhs.count, rhs.count)
+        return Self(words: (0..<width).map { lhs.word(at: $0) | rhs.word(at: $0) })
     }
 
     public static func ^ (lhs: Self, rhs: Self) -> Self {
         if lhs.large.isEmpty, rhs.large.isEmpty { return Self(lhs.small ^ rhs.small) }
-        return Self(words: (0..<max(lhs.count, rhs.count)).map { lhs.word(at: $0) ^ rhs.word(at: $0) })
+        let width = max(lhs.count, rhs.count)
+        return Self(words: (0..<width).map { lhs.word(at: $0) ^ rhs.word(at: $0) })
     }
 
     public static func &= (lhs: inout Self, rhs: Self) { lhs = lhs & rhs }
@@ -554,18 +595,11 @@ extension Integer.Natural {
     }
 
     internal init<T: Swift::BinaryInteger>(magnitude value: T) {
-        if let small = UInt128(exactly: value) {
-            self.init(small)
+        guard let small = UInt128(exactly: value) else {
+            self.init(words: value.words)
             return
         }
-        var rest = value
-        var words: [UInt32] = []
-        words.reserveCapacity(rest.bitWidth / 32 + 1)
-        while rest != 0 {
-            words.append(UInt32(truncatingIfNeeded: rest))
-            rest >>= 32
-        }
-        self.init(words: words)
+        self.init(small)
     }
 
     public func exactly<T: Swift::FixedWidthInteger>(_ type: T.Type) -> T? {
@@ -599,53 +633,57 @@ extension Integer.Natural: Swift::ExpressibleByIntegerLiteral {
 }
 
 extension Integer.Natural: Swift::CustomStringConvertible {
-    public var description: String { description(radix: 10) }
+    public var description: String { text(radix: 10) }
 
-    public func description(radix: some Swift::BinaryInteger) -> String {
-        precondition(radix >= 2 && radix <= 36)
-        let radix = Int(radix)
+    public func description(radix: some Swift::BinaryInteger) -> String? {
+        guard let radix = Self.checked(radix) else { return nil }
+        return text(radix: radix)
+    }
+
+    internal static func checked(_ radix: some Swift::BinaryInteger) -> Int? {
+        guard let radix = Int(exactly: radix), radix >= 2, radix <= 36 else { return nil }
+        return radix
+    }
+
+    internal func text(radix: Int) -> String {
         guard !large.isEmpty else { return String(small, radix: radix) }
-        if radix & (radix - 1) == 0 { return description(bitsPerDigit: radix.trailingZeroBitCount) }
+        if radix.nonzeroBitCount == 1 { return description(bitsPerDigit: radix.trailingZeroBitCount) }
+        let scale = UInt64(truncatingIfNeeded: radix)
         var width = 1
-        var divisor = UInt64(radix)
-        while divisor * UInt64(radix) <= UInt64(UInt32.max) {
-            divisor *= UInt64(radix)
-            width += 1
+        var divisor = scale
+        while divisor &* scale <= UInt64(UInt32.max) {
+            divisor &*= scale
+            width &+= 1
         }
         var rest = large
         var parts: [String] = []
-        parts.reserveCapacity(length / (divisor.bitWidth - divisor.leadingZeroBitCount - 1) + 1)
+        parts.reserveCapacity(length / 26 + 1)
         while !rest.isEmpty {
-            var remainder: UInt64 = 0
-            for index in rest.indices.reversed() {
-                let dividend = remainder << 32 | UInt64(rest[index])
-                rest[index] = UInt32(dividend / divisor)
-                remainder = dividend % divisor
-            }
-            while rest.last == 0 { rest.removeLast() }
+            let remainder = rest.divide(by: divisor)
+            while let last = rest.last, last == 0 { rest.removeLast() }
             let part = String(remainder, radix: radix)
-            parts.append(rest.isEmpty ? part : String(repeating: "0", count: width - part.utf8.count) + part)
+            parts.append(rest.isEmpty ? part : String(repeating: "0", count: max(0, width &- part.utf8.count)) + part)
         }
         return parts.reversed().joined()
     }
 
     private func description(bitsPerDigit: Int) -> String {
-        let count = (length + bitsPerDigit - 1) / bitsPerDigit
-        let mask: UInt64 = (1 << bitsPerDigit) - 1
+        let count = (length &+ bitsPerDigit &- 1) / bitsPerDigit
+        let mask: UInt64 = (1 << bitsPerDigit) &- 1
         return String(unsafeUninitializedCapacity: count) { buffer in
             var pending: UInt64 = 0
             var held = 0
             var next = 0
-            for position in (0..<count).reversed() {
+            for position in stride(from: count &- 1, through: 0, by: -1) {
                 if held < bitsPerDigit, next < large.count {
-                    pending |= UInt64(large[next]) << held
-                    held += 32
-                    next += 1
+                    pending |= UInt64(large[word: next]) << held
+                    held &+= 32
+                    next &+= 1
                 }
                 let digit = UInt8(truncatingIfNeeded: pending & mask)
-                unsafe buffer[position] = digit < 10 ? digit + 48 : digit + 87
+                unsafe buffer[position] = digit &+ 48 &+ (digit < 10 ? 0 : 39)
                 pending >>= bitsPerDigit
-                held -= bitsPerDigit
+                held &-= bitsPerDigit
             }
             return count
         }
@@ -661,8 +699,7 @@ extension Integer.Natural: Swift::LosslessStringConvertible {
     }
 
     internal init?(digits: Substring.UTF8View, radix: some Swift::BinaryInteger) {
-        precondition(radix >= 2 && radix <= 36)
-        guard !digits.isEmpty else { return nil }
+        guard let radix = Self.checked(radix), !digits.isEmpty else { return nil }
         let base = UInt128(radix)
         var value = Self()
         var part: UInt128 = 0
@@ -670,9 +707,9 @@ extension Integer.Natural: Swift::LosslessStringConvertible {
         for digit in digits {
             let number: UInt8
             switch digit {
-            case 48...57: number = digit - 48
-            case 65...90: number = digit - 55
-            case 97...122: number = digit - 87
+            case 48...57: number = digit &- 48
+            case 65...90: number = digit &- 55
+            case 97...122: number = digit &- 87
             default: return nil
             }
             guard number < radix else { return nil }
@@ -681,8 +718,8 @@ extension Integer.Natural: Swift::LosslessStringConvertible {
                 part = 0
                 scale = 1
             }
-            part = part * base + UInt128(number)
-            scale *= base
+            part = part &* base &+ UInt128(number)
+            scale &*= base
         }
         self = value * Self(scale) + Self(part)
     }
@@ -697,14 +734,18 @@ extension Integer.Natural {
         while !current.remainder.isZero {
             let (quotient, remainder) = previous.remainder.divided(by: current.remainder)
             (previous, current) = (current, (remainder, previous.factor + quotient * current.factor))
-            isNegative.toggle()
+            isNegative = !isNegative
         }
         guard previous.remainder == Self(1) else { return nil }
-        return isNegative && !previous.factor.isZero ? modulus.reduced(by: previous.factor) : previous.factor
+        return isNegative && !previous.factor.isZero ? modulus.distance(to: previous.factor) : previous.factor
     }
 
     @inlinable public func power(_ exponent: some Swift::BinaryInteger) throws(Integer.Error) -> Self {
         guard exponent >= 0 else { throw .negativeExponent }
+        return raised(to: exponent)
+    }
+
+    @inlinable internal func raised(to exponent: some Swift::BinaryInteger) -> Self {
         var result = Self(1)
         var square = self
         var rest = exponent
@@ -717,24 +758,19 @@ extension Integer.Natural {
     }
 
     public func root(towardZero degree: some Swift::BinaryInteger) -> (root: Self, remainder: Self)? {
-        guard degree > 0 else { return nil }
-        if isZero || degree == 1 { return (self, Self()) }
-        guard degree < length, let count = Int(exactly: degree) else { return (Self(1), reduced(by: Self(1))) }
-        let others = Self(UInt(count - 1))
-        var root = Self(1) << ((length - 1) / count + 1)
-        while true {
-            let next = (others * root + divided(by: root.raised(to: count - 1)).quotient)
-                .divided(by: Self(UInt(count))).quotient
-            guard next < root else { return (root, reduced(by: root.raised(to: count))) }
+        let count = Int(clamping: degree)
+        guard count > 0 else { return nil }
+        if isZero || count == 1 { return (self, Self()) }
+        guard count < length else { return (Self(1), distance(to: Self(1))) }
+        let others = Self((count &- 1).magnitude)
+        var root = Self(1) << ((length &- 1) / count &+ 1)
+        var next = root
+        repeat {
             root = next
-        }
-    }
-
-    private func raised(to exponent: Int) -> Self {
-        do throws(Integer.Error) {
-            return try power(exponent)
-        } catch {
-            preconditionFailure()
-        }
+            next =
+                (others * root + divided(by: root.raised(to: count &- 1)).quotient)
+                .divided(by: Self(count.magnitude)).quotient
+        } while next < root
+        return (root, distance(to: root.raised(to: count)))
     }
 }

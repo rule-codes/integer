@@ -62,4 +62,10 @@ extension `Integer.Natural.random Tests` {
         #expect(Set(counts.keys) == [4, 5, 6, 7])
         #expect(counts.values.allSatisfy { (9_600...10_400).contains($0) })
     }
+
+    @Test
+    func `a length past the machine's integers gives no value`() {
+        var generator = Seeded(state: 7)
+        #expect(Integer.Natural.random(length: UInt64.max, using: &generator) == nil)
+    }
 }

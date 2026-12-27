@@ -90,6 +90,9 @@ extension `Integer Tests` {
             #expect(Integer(-128).clamped(Int8.self) == -128 && Integer(1 << 40).exactly(Int64.self) == 1 << 40)
             #expect(Integer(Int8.min).description == "-128")
             #expect(try JSONDecoder().decode(Integer.self, from: JSONEncoder().encode(large)) == large)
+            for text in ["", "1.5", "0x10", "twelve"] {
+                #expect(throws: DecodingError.self) { try JSONDecoder().decode(Integer.self, from: JSONEncoder().encode(text)) }
+            }
         }
 
         @Test func `Roots and common divisors remain exact and division by zero fails`() throws {

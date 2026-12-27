@@ -67,6 +67,20 @@ extension `Integer Floating Point Tests` {
                 #expect(Integer(exactly: Float80(UInt64.max)) == Integer(UInt64.max))
                 #expect(Integer(towardZero: Float80(-2.5)) == -2)
             }
+
+            @Test func `A Float80 is the nearest one, and a tie goes to the even one`() {
+                let base = UInt128(1) << 100
+                let unit = UInt128(1) << 37
+                for value in [
+                    0, 1, 3, 1 << 63, UInt128(UInt64.max), UInt128(UInt64.max) + 1, base, base + unit / 2 - 1, base + unit / 2,
+                    base + unit / 2 + 1, base + unit, base + unit * 3 / 2, base + unit * 3 / 2 + 1, base + unit * 2, .max,
+                ] {
+                    #expect(Integer(value).approximation(as: Float80.self) == Float80(value))
+                    #expect((-Integer(value)).approximation(as: Float80.self) == -Float80(value))
+                }
+                let scaled = Integer(-3).approximation(scaled: Float80.self)
+                #expect(scaled.significand == -1.5 && scaled.exponent == 1)
+            }
         #endif
     }
 }
