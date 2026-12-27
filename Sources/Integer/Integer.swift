@@ -54,6 +54,16 @@ extension Integer {
         )
     }
 
+    public func quotientAndRemainder(flooredBy divisor: UInt) throws(Error) -> (quotient: Self, remainder: UInt) {
+        guard divisor != 0 else { throw .zeroDivisor }
+        let result = magnitude.divided(by: Natural(UInt128(divisor)))
+        let remainder = UInt(truncatingIfNeeded: result.remainder.small)
+        guard isNegative, remainder != 0 else {
+            return (Self(magnitude: result.quotient, negative: isNegative), remainder)
+        }
+        return (Self(magnitude: result.quotient + Natural(1), negative: true), divisor &- remainder)
+    }
+
     public static func gcd(_ lhs: Self, _ rhs: Self) -> Self {
         Self(Natural.gcd(lhs.magnitude, rhs.magnitude))
     }
@@ -112,7 +122,7 @@ extension Integer {
 }
 
 extension Integer {
-    public init<T: Swift::BinaryInteger>(_ value: T) {
+    @inlinable public init<T: Swift::BinaryInteger>(_ value: T) {
         self.init(magnitude: Natural(magnitude: value.magnitude), negative: value < 0)
     }
 
@@ -167,6 +177,10 @@ extension Integer {
 
 extension Integer: Swift::ExpressibleByIntegerLiteral {
     public init(integerLiteral value: Swift::StaticBigInt) {
+        guard value.bitWidth > Int.bitWidth else {
+            self.init(Int(bitPattern: Self.word(at: 0, of: value, negative: false)))
+            return
+        }
         let negative = value.signum() < 0
         let count = (value.bitWidth + UInt.bitWidth - 1) / UInt.bitWidth
         guard value.bitWidth <= 128 else {

@@ -594,7 +594,7 @@ extension Integer.Natural {
         self.init(magnitude: value.magnitude)
     }
 
-    internal init<T: Swift::BinaryInteger>(magnitude value: T) {
+    @inlinable internal init<T: Swift::BinaryInteger>(magnitude value: T) {
         guard let small = UInt128(exactly: value) else {
             self.init(words: value.words)
             return

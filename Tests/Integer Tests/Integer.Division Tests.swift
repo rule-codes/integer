@@ -50,4 +50,27 @@ import Testing
             try Self.divides(dividend, by: divisor)
         }
     }
+
+    @Test func `floored division leaves a remainder from zero up to the divisor, below zero too`() throws {
+        for divisor in 1...13 as ClosedRange<Int> {
+            for value in -40...40 {
+                let result = try Integer(value).quotientAndRemainder(flooredBy: UInt(divisor))
+                let remainder = (value % divisor + divisor) % divisor
+                #expect(result.remainder == UInt(remainder))
+                #expect(result.quotient == Integer((value - remainder) / divisor))
+            }
+        }
+        #expect(throws: Integer.Error.zeroDivisor) { try Integer(5).quotientAndRemainder(flooredBy: 0) }
+    }
+
+    @Test func `floored division is exact at the widest divisor and above 2^128`() throws {
+        let wide = Self.value([1, 2, 3, 4, 5, 6])
+        for value in [wide, -wide, Integer(Int.min), Integer(Int.max), -Integer(UInt.max), -Integer(UInt.max) - 1] {
+            for divisor in [1, 12, UInt(Int.max), .max] as [UInt] {
+                let result = try value.quotientAndRemainder(flooredBy: divisor)
+                #expect(result.quotient * Integer(divisor) + Integer(result.remainder) == value)
+                #expect(result.remainder < divisor)
+            }
+        }
+    }
 }

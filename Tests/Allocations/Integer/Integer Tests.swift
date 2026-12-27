@@ -47,6 +47,17 @@
         }
 
         @Test
+        func `Integer.quotientAndRemainder(flooredBy:) of a small value is inline`() {
+            Self.record("Integer.quotientAndRemainder(flooredBy:)", expected: 0) {
+                do throws(Integer.Error) {
+                    Benchmark.consume(try (-Self.large).quotientAndRemainder(flooredBy: 12))
+                } catch {
+                    Issue.record(error)
+                }
+            }
+        }
+
+        @Test
         func `Integer.power(_:modulo:) of a value above 2^128 squares and divides`() throws {
             Self.record("Integer.power(_:modulo:)", expected: 91) {
                 do throws(Integer.Error) {
