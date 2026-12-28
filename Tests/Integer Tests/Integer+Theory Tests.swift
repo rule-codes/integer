@@ -1,4 +1,5 @@
 import Integer
+import Random
 import Testing
 
 @Suite
@@ -7,7 +8,7 @@ struct `Integer+Theory Tests` {}
 extension `Integer+Theory Tests` {
     @Test
     func `a value times its inverse is one`() throws {
-        var generator = Seeded(state: 1)
+        var generator = Random.Splitmix64(seed: 1)
         var found = 0
         for length in [8, 64, 127, 128, 129, 300, 1024] {
             for _ in 0..<20 {
@@ -53,7 +54,7 @@ extension `Integer+Theory Tests` {
 
     @Test
     func `a root is the greatest whose power does not exceed the value`() throws {
-        var generator = Seeded(state: 2)
+        var generator = Random.Splitmix64(seed: 2)
         for length in [1, 2, 31, 32, 33, 127, 128, 129, 500] {
             for degree in [1, 2, 3, 5, 64, 200] {
                 let value = Integer(try #require(Integer.Natural.random(length: length, using: &generator)))

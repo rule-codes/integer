@@ -1,15 +1,16 @@
 import Integer
+import Random
 import Testing
 
 @Suite struct `Integer.Sum Tests` {
-    static func number(_ words: Int, _ chance: inout Seeded) -> Integer {
+    static func number(_ words: Int, _ chance: inout Random.Splitmix64) -> Integer {
         let value = (0..<words).reduce(Integer.zero) { value, _ in (value << 32) + Integer(UInt32.random(in: .min ... .max, using: &chance)) }
         return Bool.random(using: &chance) ? value : -value
     }
 
     @Test(arguments: [1, 4, 5, 9, 20, 23, 30] as [Int])
     func `a sum of products is what the operators give, past its own width too`(words: Int) {
-        var chance = Seeded(state: UInt64(words))
+        var chance = Random.Splitmix64(seed: UInt64(words))
         for _ in 0..<50 {
             var sum = Integer.Sum()
             var expected = Integer.zero
@@ -31,7 +32,7 @@ import Testing
 
     @Test
     func `a sum whose terms cancel is zero`() {
-        var chance = Seeded(state: 7)
+        var chance = Random.Splitmix64(seed: 7)
         let (one, other) = (Self.number(8, &chance), Self.number(8, &chance))
         var sum = Integer.Sum()
         sum.add(one, other)

@@ -1,4 +1,5 @@
 import Integer
+import Random
 import Testing
 
 enum `Integer.Divisibility Tests` {}
@@ -25,7 +26,7 @@ extension `Integer.Divisibility Tests` {
         }
 
         @Test func `The greatest common divisor of long numbers is the one Euclid's steps give`() throws {
-            var generator = Seeded(state: 6588)
+            var generator = Random.Splitmix64(seed: 6588)
             func number() -> Integer {
                 let words = (0..<Int.random(in: 0...12, using: &generator)).map { _ in
                     Bool.random(using: &generator) ? UInt32.random(in: .min ... .max, using: &generator) : .max
