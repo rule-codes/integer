@@ -21,11 +21,11 @@
     "writer": 9733
   },
   {
-    "place": "Sources/Integer/Integer.Natural.swift product unseen",
-    "digest": "84004fe50d228243-f2c160d1f13ffb5e",
+    "place": "Sources/Integer/Integer.Natural.swift product precondition",
+    "digest": "357d3582b15b7dd4-f2c160d1f13ffb5e",
     "claim": "safe",
     "reason": "The capacity m + 2n is not negative: m and n are half of count, which is 0 or more, and the two arrays they measure are in memory, so the sum does not wrap.",
-    "writer": 9733
+    "writer": 10172
   },
   {
     "place": "Sources/Integer/Integer.Natural.swift product unseen",
@@ -81,13 +81,6 @@
     "digest": "d14f607811f6647d-d6cc6c9c55d74e0c",
     "claim": "safe",
     "reason": "longDivided(by:) makes rest one word longer than the dividend and scaled one longer than the divisor. offset is at most the difference of the two lengths, an index of quotient, so offset + index is at most the last index of rest.",
-    "writer": 9733
-  },
-  {
-    "place": "Sources/Integer/Integer.Natural.swift shiftedLeft unseen",
-    "digest": "61026d179da09f43-d6cc6c9c55d74e0c",
-    "claim": "safe",
-    "reason": "repeatElement asks only for a count of 0 or more, and max(0, zeros) gives one.",
     "writer": 9733
   },
   {
