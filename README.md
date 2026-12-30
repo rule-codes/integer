@@ -4,7 +4,7 @@ Use this package when you need a signed whole number that must stay exact at any
 
 Class: atom.
 
-Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €2,000 a year.
 
 ## Install
 
@@ -31,3 +31,4 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Integer.Error` (enum)
 - `Integer.Natural` (struct)
 - `Integer.Primality` (enum)
+- `Integer.Sum` (struct)
