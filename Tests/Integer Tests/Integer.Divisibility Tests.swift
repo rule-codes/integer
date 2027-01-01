@@ -79,7 +79,7 @@ extension `Integer.Divisibility Tests`.`Integer divisibility finds common factor
 
     @Suite struct `No integer divisibility integration cases are defined` {}
 
-    @Suite(.serialized) struct `No integer divisibility performance cases are defined` {}
+    @Suite struct `No integer divisibility performance cases are defined` {}
 }
 
 extension `Integer.Divisibility Tests`.`Integer divisibility finds common factors and multiples`.`Integer common factors and multiples obey divisibility identities` {
