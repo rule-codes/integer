@@ -8,11 +8,16 @@ let package = Package(
         .library(name: "Integer", targets: ["Integer"])
     ],
     dependencies: [
-        .package(url: "https://github.com/rule-codes/random", branch: "main")
+        .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/random", branch: "main"),
     ],
     targets: [
-        .target(name: "Integer", path: "Sources/Integer"),
-        .testTarget(name: "Integer Tests", dependencies: [.target(name: "Integer"), .product(name: "Random", package: "random")], path: "Tests/Integer Tests"),
+        .target(name: "Integer", dependencies: [.product(name: "Byte", package: "byte")], path: "Sources/Integer"),
+        .testTarget(
+            name: "Integer Tests",
+            dependencies: [.target(name: "Integer"), .product(name: "Byte", package: "byte"), .product(name: "Random", package: "random")],
+            path: "Tests/Integer Tests"
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,3 +1,4 @@
+import Byte
 import Testing
 
 @testable import Integer
@@ -189,16 +190,16 @@ struct Samples {
     @Test func `bytes have the most significant first and give the value back`() {
         for value in Samples.naturals {
             let bytes = value.bytes
-            #expect(bytes.first != 0)
+            #expect(bytes.first?.bitPattern != 0)
             #expect(Integer.Natural(bigEndian: bytes) == value)
             #expect(value.bytes(count: bytes.count) == bytes)
-            #expect(value.bytes(count: bytes.count + 3) == [0, 0, 0] + bytes)
+            #expect(value.bytes(count: bytes.count + 3) == [Byte](repeating: Byte(0), count: 3) + bytes)
             #expect(bytes.isEmpty || value.bytes(count: bytes.dropFirst().count) == nil)
-            #expect(Integer.Natural(bigEndian: [0, 0, 0] + bytes) == value)
+            #expect(Integer.Natural(bigEndian: [Byte](repeating: Byte(0), count: 3) + bytes) == value)
         }
-        #expect(Integer.Natural(0x01_0203).bytes == [1, 2, 3])
+        #expect(Integer.Natural(0x01_0203).bytes.map(\.bitPattern) == [1, 2, 3])
         #expect(Integer.Natural.zero.bytes.isEmpty)
-        #expect(Integer.Natural.zero.bytes(count: 2) == [0, 0])
+        #expect(Integer.Natural.zero.bytes(count: 2) == [Byte](repeating: Byte(0), count: 2))
         #expect(Integer.Natural.zero.bytes(count: -1) == nil)
     }
 

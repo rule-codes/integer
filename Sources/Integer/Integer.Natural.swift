@@ -1,3 +1,5 @@
+public import Byte
+
 extension Integer {
     public struct Natural: Hashable, Sendable {
         @usableFromInline internal let small: UInt128
@@ -462,17 +464,17 @@ extension Integer.Natural {
 }
 
 extension Integer.Natural {
-    @inlinable public init(bigEndian bytes: some Swift::BidirectionalCollection<UInt8>) {
+    @inlinable public init(bigEndian bytes: some Swift::BidirectionalCollection<Byte>) {
         let contiguous = bytes.withContiguousStorageIfAvailable { buffer in
             unsafe Self(bigEndian: buffer.span)
         }
-        self = contiguous ?? Self(words: bytes.reversed() as ReversedCollection)
+        self = contiguous ?? Self(words: bytes.reversed().lazy.map({ $0.bitPattern }))
     }
 
-    @usableFromInline internal init(bigEndian bytes: Span<UInt8>) {
+    @usableFromInline internal init(bigEndian bytes: Span<Byte>) {
         guard bytes.count > UInt128.bitWidth / 8 else {
             var value: UInt128 = 0
-            for index in bytes.indices { value = value << 8 | UInt128(bytes[index]) }
+            for index in bytes.indices { value = value << 8 | UInt128(bytes[index].bitPattern) }
             self.init(value)
             return
         }
@@ -485,22 +487,22 @@ extension Integer.Natural {
             words[word: index] = UInt32(bigEndian: word)
         }
         for index in bytes.indices.prefix(bytes.count % 4) {
-            words[word: bytes.count / 4] = words[word: bytes.count / 4] << 8 | UInt32(bytes[index])
+            words[word: bytes.count / 4] = words[word: bytes.count / 4] << 8 | UInt32(bytes[index].bitPattern)
         }
         self.init(words: words)
     }
 
-    public var bytes: [UInt8] { filled(size) }
+    public var bytes: [Byte] { filled(size) }
 
     private var size: Int { (length &+ 7) / 8 }
 
-    public func bytes(count: some Swift::BinaryInteger) -> [UInt8]? {
+    public func bytes(count: some Swift::BinaryInteger) -> [Byte]? {
         guard let count = Int(exactly: count), size <= count else { return nil }
         return filled(count)
     }
 
-    private func filled(_ count: Int) -> [UInt8] {
-        unsafe [UInt8](unsafeUninitializedCapacity: count) { buffer, initialized in
+    private func filled(_ count: Int) -> [Byte] {
+        unsafe [Byte](unsafeUninitializedCapacity: count) { buffer, initialized in
             let raw = UnsafeMutableRawBufferPointer(buffer)
             var end = count
             var rest = small
